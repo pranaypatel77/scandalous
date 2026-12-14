@@ -76,6 +76,28 @@ def test_the_view_glides_and_a_stray_point_does_not_move_it(win):
     assert d0 < d1 < win.fit_distance(win.scan_ball()[1]) and win.view3d.opts["distance"] == d1
 
 
+def test_a_frame_placed_far_from_the_part_does_not_zoom_the_view_out(win):
+    _begin(win)
+    _sweep(win, -40, 40, frames=300, seed=1)                # a small part, swept many times
+    _settle(win)
+    _, radius = win.scan_ball()
+    lost = (np.random.default_rng(4).random((40, 3)) * 20 + [600, 300, 250]).astype(np.float32)
+    win.on_points(lost, dict(_tracked(), frame=77_000, scanner=np.zeros(3)))     # one frame placed wrongly
+    _settle(win)
+    assert win.view3d.opts["distance"] == 450 and win.scan_ball()[1] < radius * 1.05
+    win.reset_view_btn.click()                              # and Reset view frames the part, not the lost frame
+    assert win.view3d.opts["distance"] < 450
+
+
+def test_the_sample_of_a_long_scan_stays_even_so_a_part_scanned_late_is_still_framed(win):
+    _begin(win)
+    _sweep(win, -40, 40, frames=500, seed=1)                # more points than the sample holds
+    assert win._sampled > win.FIT_SAMPLE
+    _sweep(win, -40, 900, frames=500, seed=2)               # then the rest of a long part
+    _settle(win)
+    assert win.view3d.opts["distance"] > 900 and _in_sight(win)
+
+
 def test_after_the_user_zooms_or_pans_the_view_is_left_alone_until_reset_view(win, qapp):
     _begin(win)
     _settle(win)
@@ -105,7 +127,7 @@ def test_a_new_scan_starts_with_no_box_and_reset_view_with_nothing_scanned_is_as
     _start_handheld(win)
     _sweep(win, -40, 900)
     win.clear_cloud()
-    assert win._bounds is None and not win._fit_hold
+    assert win.scan_ball() is None and not win._fit_hold
     win.reset_view()
     assert win.view3d.opts["distance"] == 450
 
