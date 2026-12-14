@@ -574,3 +574,46 @@ def test_the_fit_chosen_by_its_details_is_on_offer_even_below_the_others():
             _fit(0.60, 0.06)]
     assert plausible(fits) == 4 and not is_ambiguous(fits) and not undecided(fits)
     assert next_picks([fits], [0]) == [1] and next_picks([fits], [3]) == [0]
+
+
+def test_a_part_scanned_another_way_up_is_placed_by_its_proportions_when_the_search_misses_it(monkeypatch):
+    """2026-12-14: a tray scanned standing on its edge and then lying open side up. The scans share little, the
+    search over rotations ranked the right start 114th, and the third scan was merged in clear of the others."""
+    from scandalous.geometry import merge as M
+    rng = np.random.default_rng(8)
+    P, N = die(rng)
+    P = P * [2.2, 1.5, 0.75]                                # a brick: its long, middle and short sides say how it lies
+    first = from_above(P, N, rng)
+    second, R, t = tipped(P, N, rng)
+    monkeypatch.setattr(M, "_coarse", lambda moving, fixed, n_rot, log: [(1.0, np.eye(3), np.zeros(3))])    # a search that misses
+    result = merge_scans([first, second])
+    truth = (second["points"] - t) @ R
+    off = [np.median(np.linalg.norm(second["points"] @ a.R.T + a.t - truth, axis=1)) for a in result["fits"][0]]
+    assert min(off) < 1.0 and result["left_out"] == []
+    assert result["fits"][0][0].overlap > 0.3
+
+
+def test_a_scan_that_fits_none_of_the_others_is_left_out_and_the_user_is_told(monkeypatch):
+    from scandalous.geometry import merge as M
+    rng = np.random.default_rng(9)
+    P, N = die(rng, n=30000)
+    first, second, third = from_above(P, N, rng), from_above(P, N, rng), from_above(P, N, rng)
+    for s, shade in ((first, 10), (second, 20), (third, 30)):
+        s["colors"], s["colored"] = np.full((len(s["points"]), 3), shade, np.uint8), np.ones(len(s["points"]), bool)
+    lost = Alignment(turn([0, 0, 1], 130), np.array([300.0, 0, 0]), -0.0, 0.0, 0.0, 0.75)
+    good = Alignment(np.eye(3), np.zeros(3), 0.9, 0.95, 0.0, 0.1)
+    fits = iter([[lost], [good]])
+    monkeypatch.setattr(M, "_align", lambda *a: next(fits))
+    monkeypatch.setattr(M, "turned_over", lambda *a: [])
+    monkeypatch.setattr(M, "_polish", lambda placed, markers=None: placed)
+    logs = []
+    result = merge_scans([first, second, third], log=logs.append)
+    assert result["left_out"] == [1] and len(result["fits"]) == 2
+    n1, n3 = (len(object_part(s)[0]) for s in (first, third))
+    scan = result["scan"]
+    assert len(scan["points"]) == n1 + n3 == len(scan["colors"]) == len(scan["frames"])
+    assert set(np.unique(scan["colors"])) == {10, 30}                           # the second scan's points are not in it
+    assert np.abs(scan["points"][:, 0]).max() < 200                             # nothing was put 300 mm away
+    lines = describe(result)
+    assert "left out" in lines[0] and "Pick Matching Points" in lines[0] and "left out" not in lines[1]
+    assert any("scan 2 fits none of the others" in m for m in logs)
