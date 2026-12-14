@@ -28,8 +28,8 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/gigamassive/scandalous"
-Issues = "https://github.com/gigamassive/scandalous/issues"
+Repository = "https://github.com/pranaypatel77/scandalous"
+Issues = "https://github.com/pranaypatel77/scandalous/issues"
 
 [dependency-groups]
 dev = ["pytest==9.2.0", "ruff==0.14.14"]

@@ -48,7 +48,7 @@ def test_pyproject_has_real_metadata():
 
 def test_the_docs_and_the_metadata_give_the_public_address():
     """Someone following the README can clone: the install steps name the repository, with no placeholder left."""
-    home = "https://github.com/gigamassive/scandalous"
+    home = "https://github.com/pranaypatel77/scandalous"
     for doc in ("README.md", "CONTRIBUTING.md"):
         text = (REPO / doc).read_text()
         assert f"git clone {home}.git" in text, doc

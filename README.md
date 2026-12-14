@@ -17,7 +17,7 @@ out](#how-the-code-is-laid-out) and [Extending it](#extending-it).
 You need Python 3.12 and [uv](https://docs.astral.sh/uv/).
 
 ```sh
-git clone https://github.com/gigamassive/scandalous.git
+git clone https://github.com/pranaypatel77/scandalous.git
 cd scandalous
 tools/install.sh
 ```
