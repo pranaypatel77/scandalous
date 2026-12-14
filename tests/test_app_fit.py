@@ -98,6 +98,41 @@ def test_the_sample_of_a_long_scan_stays_even_so_a_part_scanned_late_is_still_fr
     assert win.view3d.opts["distance"] > 900 and _in_sight(win)
 
 
+def test_the_board_a_part_stands_on_is_not_what_the_view_frames(win):
+    _begin(win)
+    rng = np.random.default_rng(5)
+    for k in range(200):                                    # the scanner sweeps the board all round the part
+        board = (rng.random((60, 3)) * [800, 800, 1.0] - [400, 400, 0.5]).astype(np.float32)
+        win.on_points(board, dict(_tracked(), frame=50_000 + k * 30, scanner=np.array([0.0, 0.0, 400.0])))
+    _settle(win)
+    assert win.view3d.opts["distance"] == 450 and win.scan_ball()[1] < 80
+    win.clear_cloud()
+    _begin(win)
+    for k in range(200):                                    # a flat part: nothing stands above the board
+        flat = (rng.random((60, 3)) * [800, 800, 1.0] - [400, 400, 0.5]).astype(np.float32)
+        win.on_points(flat, dict(_tracked(), frame=50_000 + k * 30, scanner=np.array([0.0, 0.0, 400.0])))
+    _settle(win)
+    assert win.view3d.opts["distance"] == 450 and win.scan_ball()[1] < 80       # the part first scanned still stands above
+
+
+def test_the_view_comes_in_on_a_small_part_once_there_is_enough_of_it_to_judge(win):
+    _begin(win)
+    _sweep(win, -40, 40, frames=200, seed=1)                # too little scanned yet to say how big the part is
+    _settle(win)
+    assert win._sampled < win.FIT_SETTLED and win.view3d.opts["distance"] == 450
+    _sweep(win, -40, 40, frames=400, seed=2)
+    CLOCK[0] += 1.0
+    win.fit_view(now=CLOCK[0])
+    first = win.view3d.opts["distance"]
+    assert win.fit_distance(win.scan_ball()[1]) < first < 450       # it glides in
+    _settle(win, 80)
+    near = win.view3d.opts["distance"]
+    assert max(win.fit_distance(win.scan_ball()[1]), win.FIT_NEAREST) <= near < 450 * win.FIT_ROOMY + 1 and _in_sight(win)
+    _sweep(win, -40, 40, frames=50, seed=3)                 # more of the same part: the view is still
+    _settle(win)
+    assert win.view3d.opts["distance"] == near
+
+
 def test_after_the_user_zooms_or_pans_the_view_is_left_alone_until_reset_view(win, qapp):
     _begin(win)
     _settle(win)
