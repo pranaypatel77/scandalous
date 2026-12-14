@@ -350,3 +350,98 @@ def test_the_cameras_pictures_are_there_only_while_scanning(win, hxmod, monkeypa
     win.source = None
     win.update_bar()
     assert win.pips.isHidden()
+
+
+# --- the cross on a thumbnail deletes what it shows
+def _answer(yes):
+    return mock.patch.object(QtWidgets.QMessageBox, "question",
+                             return_value=QtWidgets.QMessageBox.Yes if yes else QtWidgets.QMessageBox.No)
+
+
+def test_remove_takes_members_out_of_a_scan_file_and_leaves_the_rest(tmp_path):
+    path = SF.save(str(tmp_path / ("a" + SF.EXT)), parts=[part(1)], scan=part(1),
+                   mesh=(np.zeros((3, 3)), np.array([[0, 1, 2]]), None), notes=[],
+                   cad={"description": {"body": "block"}, "step": b"STEP"})
+    SF.update(path, cad={"description": {"body": "slab"}, "step": b"STEP2"})        # a name written twice
+    SF.remove(path, ("cad/",))
+    doc = SF.load(path)
+    assert doc["cad"]["description"] is None and doc["cad"].get("step") is None
+    assert doc["mesh"] is not None and len(doc["parts"]) == 1 and doc["notes"] == []
+    SF.remove(path, ("mesh/",))
+    assert SF.load(path)["mesh"] is None and len(SF.load(path)["parts"]) == 1
+
+
+def test_the_cross_on_the_models_thumbnail_deletes_the_cad_model_from_the_window_and_the_file(win, hxmod, tmp_path, monkeypatch):
+    w, (L, F, result, msg) = built(hxmod, monkeypatch, str(tmp_path / "m.stl"))
+    SF.update(w.scan_file, cad={"description": {"body": "block"}, "step": b"STEP"})
+    assert win.open_file(w.scan_file) is True
+    win.keep_result("model", L, F)
+    win._cad_result = {"description": {"body": "block"}}
+    win.cad_card.setVisible(True)
+    with _answer(False):
+        win.results["model"]["del_btn"].click()
+    assert "model" in win.results and SF.load(w.scan_file)["cad"]["description"] is not None      # No: nothing changes
+    with _answer(True):
+        win.results["model"]["del_btn"].click()
+    assert list(win.results) == ["mesh"] and win._cad_result is None and win.cad_card.isHidden()
+    assert win.results["mesh"]["btn"].isChecked() and win._cad_scan is not None                     # the mesh is on show
+    doc = SF.load(w.scan_file)
+    assert doc["cad"]["description"] is None and doc["mesh"] is not None
+    assert "CAD model is deleted" in win.agent.text()
+
+
+def test_the_cross_on_the_meshs_thumbnail_deletes_the_mesh_and_its_cad_model_and_keeps_the_scans(win, hxmod, tmp_path, monkeypatch):
+    w, (L, F, result, msg) = built(hxmod, monkeypatch, str(tmp_path / "m.stl"))
+    SF.update(w.scan_file, cad={"description": {"body": "block"}, "step": b"STEP"})
+    assert win.open_file(w.scan_file) is True
+    win.keep_result("model", L, F)
+    with _answer(True) as asked:
+        win.results["mesh"]["del_btn"].click()
+    assert "and the CAD model" in asked.call_args[0][2]
+    assert win.results == {} and win.mesh_item is None and win._shown is None and win._cad_scan is None
+    assert len(win.lap_views) == 2 and len(win.series) == 2 and win._lap_shown == 0             # scan 1 is on show
+    doc = SF.load(w.scan_file)
+    assert doc["mesh"] is None and doc["cad"]["description"] is None and len(doc["parts"]) == 2
+    assert win.open_file(w.scan_file) is True and win.results == {}                             # and it stays deleted
+
+
+def test_the_cross_on_a_scans_thumbnail_after_stop_builds_the_mesh_again_from_the_others(win, hxmod, tmp_path, monkeypatch):
+    w, (L, F, result, msg) = built(hxmod, monkeypatch, str(tmp_path / "m.stl"))
+    assert win.open_file(w.scan_file) is True
+    second = win.series[1]
+    runs = []
+    monkeypatch.setattr(win, "run_merge", lambda sessions=(): runs.append(list(win.series)))
+    with _answer(False):
+        win.lap_views[0]["del_btn"].click()
+    assert len(win.series) == 2 and runs == []
+    with _answer(True):
+        win.lap_views[0]["del_btn"].click()
+    assert len(win.lap_views) == 1 and win.series == [second] and runs == [[second]]
+    assert win.results == {} and win.series_path == str(tmp_path / "m.stl")                     # built into the same file
+    assert "Scan 1." in win.lap_views[0]["btn"].toolTip()                                       # the one left is scan 1 now
+    assert "Building the mesh again" in win.agent.text()
+    win.lap_views[0]["btn"].click()                                                             # and its click still finds it
+    assert win._lap_shown == 0
+
+
+def test_the_cross_on_the_only_scan_clears_what_is_on_show_and_leaves_the_files(win, hxmod, tmp_path, monkeypatch):
+    w, (L, F, result, msg) = built(hxmod, monkeypatch, str(tmp_path / "m.stl"))
+    assert win.open_file(w.scan_file) is True
+    monkeypatch.setattr(win, "run_merge", lambda sessions=(): None)
+    with _answer(True) as asked:
+        win.lap_views[1]["del_btn"].click()
+        win.lap_views[0]["del_btn"].click()
+    assert "only one" in asked.call_args[0][2]
+    assert win.lap_views == [] and win.series == [] and win.results == {} and win.file_path is None
+    assert os.path.exists(w.scan_file)
+
+
+def test_nothing_is_deleted_while_something_is_being_built(win, hxmod, tmp_path, monkeypatch):
+    w, (L, F, result, msg) = built(hxmod, monkeypatch, str(tmp_path / "m.stl"))
+    assert win.open_file(w.scan_file) is True
+    monkeypatch.setattr(win, "building", lambda: True)
+    with _answer(True) as asked:
+        win.lap_views[0]["del_btn"].click()
+        win.results["mesh"]["del_btn"].click()
+    assert not asked.called and len(win.lap_views) == 2 and "mesh" in win.results
+    assert "being built" in win.agent.text()

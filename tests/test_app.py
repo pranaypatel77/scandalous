@@ -2315,3 +2315,26 @@ def test_one_lighting_job_takes_new_frames_first_and_no_more_than_its_budget(win
         win.light_due()
     ids = submit.call_args[0][1][1]
     assert len(ids) == 2 and ids[0] == id(new)
+
+
+def test_the_cross_on_a_kept_scans_thumbnail_takes_that_scan_out_while_scanning(win):
+    src = _lap_scan(win)
+    rng = np.random.default_rng(0)
+    kept = []
+    for k in range(2):                                  # two scans kept; the third is under way
+        win.session.chunks.append(np.zeros((5000, 3), np.float32))
+        win.on_points(rng.uniform(0, 30, (400, 3)).astype(np.float32), {"fan": 0, "segments": 1})
+        src.paused = False
+        kept.append(win.session)
+        win.toggle()
+    assert win.laps == kept and len(win.lap_views) == 2
+    no = mock.patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.No)
+    yes = mock.patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.Yes)
+    with no:
+        win.lap_views[0]["del_btn"].click()
+    assert win.laps == kept and len(win.lap_views) == 2
+    with yes:
+        win.lap_views[0]["del_btn"].click()
+    assert win.laps == [kept[1]] and len(win.lap_views) == 1 and win.source is src      # still scanning
+    assert "Scan 1." in win.lap_views[0]["btn"].toolTip() and "scan 2" in win.agent.text()
+    win.laps = []

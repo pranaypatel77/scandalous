@@ -207,6 +207,10 @@ class Scanning:
         if QtWidgets.QMessageBox.question(
                 self, "Reset", "This clears the scan on show. Scans already saved stay in their files. Reset?") != QtWidgets.QMessageBox.Yes:
             return
+        self.clear_all()
+
+    def clear_all(self):
+        """Back to the beginning with nothing asked: what reset does once the user has said yes."""
         if self.source is not None:
             # The scan on show is gone before the source stops: the normal stop path ends in safe idle, but the
             # finished-scan handler finds nothing to mesh or save.

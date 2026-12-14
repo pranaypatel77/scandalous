@@ -78,6 +78,25 @@ def _put_small(z, notes=None, cad=None, files=None):
         _put(z, "files/" + name, data)
 
 
+def remove(path, prefixes):
+    """Take members out of an existing scan file: every one whose name starts with one of `prefixes` ("cad/",
+    "mesh/"). Everything else stays as it is."""
+    tmp = path + ".part"
+    try:
+        with zipfile.ZipFile(path) as old, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as new:
+            kept = {}
+            for member in old.infolist():               # a name written twice: the later copy is the one in use
+                kept[member.filename] = member
+            for name, member in kept.items():
+                if not name.startswith(tuple(prefixes)):
+                    new.writestr(name, old.read(member))
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+    os.replace(tmp, path)
+
+
 def save(path, parts=(), scan=None, mesh=None, placement=None, board=None, notes=None, cad=None, files=None, info=None):
     """Write a whole scan file. `parts` and `scan` are scan dicts of arrays; `mesh` is (V, F, colors | None) in the
     saved model's frame; `placement` (4 x 4) takes the scan's frame to it and `board` (6) is the plane it lies on;
