@@ -120,7 +120,8 @@ def write_cloud(path, cloud, board=None):
 
 
 def merge_scans(scans, **kw):
-    """Alignment and merge: several scans -> dict(scan, fits, picks), the first scan kept where it is."""
+    """Alignment and merge: several scans -> dict(scan, fits, picks, left_out), the first scan kept where it is; left_out lists
+    the scans that fit none of the others and are not in the merged scan."""
     return get_stage("merge", "merge_scans")(scans, **kw)
 
 

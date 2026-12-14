@@ -24,6 +24,8 @@ MAX_GRID = 96
 AMBIGUOUS = 0.9         # a second distinct fit scoring this close to the best one means the shape alone cannot decide
 PLAUSIBLE = 0.8         # fits scoring at least this share of the best one are offered as alternatives
 GOOD_FIT = 0.3          # below this score the scans probably do not fit together at all
+NO_FIT = 0.1            # below this one, with no outline match either, next to nothing of the scan lies on the others:
+                        # wherever it was put would be wrong, so it is left out of the result
 N_ROTATIONS = 5000      # measured on real DJI box scans: 2000 rotations with 24 refined fits missed one pair of five
 N_REFINED = 100
 DETAIL_POOL = 0.6       # fits scoring at least this share of the best one are compared on their details. A cube tipped
@@ -301,6 +303,34 @@ def _by_detail(fits, moving, fixed, log=lambda *_: None):
     return [known[0]] + [a for a in fits if a is not known[0]]
 
 
+def _axis_starts(moving, fixed):
+    """Places to start from that the two scans' own proportions give: the moving scan's long, middle and short
+    directions laid along the fixed one's, in each of the 24 ways -> [(R, t)].
+
+    The search over rotations ranks a start by how much surface it lays on surface. A scan of a part lying another
+    way up shares little with the others (a tray open side up shows its inside; on its edge, its outside), so the
+    right start can rank below the ones refined: on a real tray it was 114th and the scan was placed clear of the
+    rest. Its proportions still say how it lies, to a few degrees, whatever is shared."""
+    def box(P):
+        P = P[::max(len(P) // 20000, 1)]
+        c = P.mean(0)
+        V = np.linalg.eigh(np.cov((P - c).T))[1][:, ::-1]           # longest direction first
+        if np.linalg.det(V) < 0:
+            V[:, 2] *= -1
+        Q = (P - c) @ V
+        return c + V @ ((np.percentile(Q, 99, axis=0) + np.percentile(Q, 1, axis=0)) / 2), V
+    (cf, Vf), (cm, Vm) = box(fixed.P), box(moving.P)
+    starts = []
+    for order in itertools.permutations(range(3)):
+        for signs in itertools.product((1.0, -1.0), repeat=3):
+            S = np.zeros((3, 3))
+            S[range(3), order] = signs
+            if np.linalg.det(S) > 0:
+                R = Vf @ S @ Vm.T
+                starts.append((R, cf - R @ cm))
+    return starts
+
+
 def _align(moving, fixed, n_rot, keep, log):
     picked = []
     for s, R, t in _coarse(moving, fixed, n_rot, log):
@@ -308,6 +338,9 @@ def _align(moving, fixed, n_rot, keep, log):
             picked.append((R, t))
         if len(picked) == keep:
             break
+    for start in _axis_starts(moving, fixed):
+        if all(_distinct(start, p) for p in picked):
+            picked.append(start)
     log("aligning scans: refining the best fits")
     fits = _threads(lambda Rt: _judge(moving, fixed, *icp(moving.P, moving.N, fixed.P, fixed.N, fixed.tree, *Rt)), picked)
     fits.sort(key=lambda a: -a.score)
@@ -633,6 +666,12 @@ def plausible(fits):
     return (len(fits) - len(rest)) + len(close) + len(chosen)
 
 
+def misfit(a):
+    """This fit puts the scan on nothing: too little of it lies on the others, and it is not the object turned over
+    (two sides share little, and that fit is judged by its outline)."""
+    return a.score < NO_FIT and not a.turned
+
+
 def undecided(fits, pick=0):
     """The fit in use disagrees in its details with the other scan and no other fit stood out: the shape fits several
     ways and nothing here can tell which is right."""
@@ -669,7 +708,9 @@ def _polish(parts, markers=None):
 
 
 def merge_scans(scans, picks=None, cache=None, n_rot=N_ROTATIONS, keep=N_REFINED, log=lambda *_: None, pairs=None):
-    """Scans (dicts from HandheldSession.cleaned()) -> dict(scan, fits, picks). The first scan stays where it is.
+    """Scans (dicts from HandheldSession.cleaned()) -> dict(scan, fits, picks, left_out). The first scan stays where
+    it is. A scan that fits none of the others (its fit scores below NO_FIT) is not in the merged scan: left_out
+    lists such scans by their place in `scans`.
 
     picks[k] chooses the fit of scan k + 1 (default 0, the best). `cache` keeps the fits between calls, so trying
     another fit only recomputes the scans after it. In the merged scan the board is already removed; `level` holds the
@@ -688,7 +729,7 @@ def merge_scans(scans, picks=None, cache=None, n_rot=N_ROTATIONS, keep=N_REFINED
     scan_markers = [object_markers(s, i) for s, i in zip(scans, kept)]
     placed = [parts[0]]
     placed_markers = [scan_markers[0]]
-    all_fits = []
+    all_fits, used = [], [0]
     for k, (Q, QO, QF) in enumerate(parts[1:]):
         pair_spec = pairs[k] if k < len(pairs) else None
         if pair_spec is not None:
@@ -704,6 +745,7 @@ def merge_scans(scans, picks=None, cache=None, n_rot=N_ROTATIONS, keep=N_REFINED
             placed.append((Q @ R_ref.T + t_ref, QO @ R_ref.T + t_ref, QF))
             M = scan_markers[k + 1]
             placed_markers.append(M @ R_ref.T + t_ref if len(M) else M)
+            used.append(k + 1)
             continue
         # try marker-based alignment first
         placed_m_all = [m for m in placed_markers if len(m)]
@@ -719,6 +761,7 @@ def merge_scans(scans, picks=None, cache=None, n_rot=N_ROTATIONS, keep=N_REFINED
                 all_fits.append([synth])
                 placed.append((Q @ R_ref.T + t_ref, QO @ R_ref.T + t_ref, QF))
                 placed_markers.append(moving_m @ R_ref.T + t_ref)
+                used.append(k + 1)
                 continue
             except ValueError:
                 log(f"marker alignment failed for scan {k + 2}, falling back to shape alignment")
@@ -746,9 +789,13 @@ def merge_scans(scans, picks=None, cache=None, n_rot=N_ROTATIONS, keep=N_REFINED
             raise ValueError(f"scan {k + 2} could not be aligned")
         a = fits[picks[k] % len(fits)]
         all_fits.append(fits)
+        if misfit(a):
+            log(f"scan {k + 2} fits none of the others ({100 * a.overlap:.0f}% of it lies on them): left out")
+            continue
         placed.append((Q @ a.R.T + a.t, QO @ a.R.T + a.t, QF))
         M = scan_markers[k + 1]
         placed_markers.append(M @ a.R.T + a.t if len(M) else M)
+        used.append(k + 1)
     log("fine-tuning the alignment")
     placed = _polish(placed, placed_markers)
     frames, start = [], 0
@@ -762,10 +809,10 @@ def merge_scans(scans, picks=None, cache=None, n_rot=N_ROTATIONS, keep=N_REFINED
             "frames": np.concatenate(frames).astype(np.int32), "board": np.zeros(0),
             "markers": merged_markers,
             "level": np.asarray(scans[0]["board"], float)}
-    colours = _colours(scans, kept)                                            # each scan's own colour pass, if it had one
+    colours = _colours([scans[i] for i in used], [kept[i] for i in used])      # each scan's own colour pass, if it had one
     if colours is not None:
         scan["colors"], scan["colored"] = colours
-    return {"scan": scan, "fits": all_fits, "picks": picks}
+    return {"scan": scan, "fits": all_fits, "picks": picks, "left_out": [i for i in range(len(scans)) if i not in used]}
 
 
 def describe(result):
@@ -773,6 +820,11 @@ def describe(result):
     lines = []
     for k, (fits, pick) in enumerate(zip(result["fits"], result["picks"])):
         a = fits[pick % len(fits)]
+        if k + 1 in result.get("left_out", ()):
+            lines.append(f"Scan {k + 2}: fits none of the others ({100 * a.overlap:.0f}% of it lies on them), so it is "
+                         f"left out of the result. Scan it again with more of the same surfaces in view, or use Pick "
+                         f"Matching Points")
+            continue
         doubt = (": the shape fits several ways and the details do not say which, so check it or use Pick Matching "
                  "Points") if undecided(fits, pick) else ""
         if a.turned:                                    # two sides of an object share little: judged by its outline

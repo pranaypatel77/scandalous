@@ -39,7 +39,8 @@ class Merge(_Stage):
     """Several scans to one, the first kept where it is."""
 
     def merge_scans(self, scans, **kw):
-        """Scans -> dict(scan, fits, picks)."""
+        """Scans -> dict(scan, fits, picks, left_out): left_out lists the scans (by place) that fit none of the others
+        and are not in the merged scan."""
         raise NotImplementedError
 
     def align_from_pairs(self, fixed, moving, weights=None):
