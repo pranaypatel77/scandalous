@@ -445,3 +445,24 @@ def test_nothing_is_deleted_while_something_is_being_built(win, hxmod, tmp_path,
         win.results["mesh"]["del_btn"].click()
     assert not asked.called and len(win.lap_views) == 2 and "mesh" in win.results
     assert "being built" in win.agent.text()
+
+
+def test_with_scans_and_no_mesh_the_button_in_stops_place_is_mesh_and_builds_it(win, hxmod, tmp_path, monkeypatch):
+    w, (L, F, result, msg) = built(hxmod, monkeypatch, str(tmp_path / "m.stl"))
+    assert win.open_file(w.scan_file) is True
+    win.update_bar()
+    assert win.stop_btn.isHidden()                                  # a mesh on show: nothing to build
+    with _answer(True):
+        win.results["mesh"]["del_btn"].click()
+    assert not win.stop_btn.isHidden() and win.stop_btn.text() == "MESH" and "press MESH" in win.agent.text()
+    runs = []
+    monkeypatch.setattr(win, "run_merge", lambda sessions=(): runs.append(list(win.series)))
+    win.stop_btn.click()
+    assert runs == [win.series] and win.series_path == str(tmp_path / "m.stl")        # built into the same file
+    win.keep_result("mesh", L, F)                                   # the build's mesh arrives
+    win.update_bar()
+    assert win.stop_btn.isHidden()
+    win._job = object()                                             # and while a job runs there is no MESH
+    win.drop_result("mesh"); win.update_bar()
+    assert win.stop_btn.isHidden()
+    win._job = None

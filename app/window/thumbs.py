@@ -270,7 +270,7 @@ class Thumbs:
             self.draw_cloud()
             if self.lap_views and self.source is None:
                 self.show_lap(0)
-            self.say(f"The mesh{also} is deleted. The scans are kept: open the options to build the mesh again.")
+            self.say(f"The mesh{also} is deleted. The scans are kept: press MESH to build it again.")
         self.update_bar()
         self.update_reset()
 
@@ -294,7 +294,7 @@ class Thumbs:
                 return
             from scandalous.files import scanfile as SF
             self.series_path = (self.series_path or (SF.stem(self.file_path) + ".stl" if self.file_path
-                                                     else self.next_base() + ".stl"))
+                                                     else self.next_base() + ".stl"))        # before the file is forgotten
             self.series.pop(i)
             self.drop_lap_view(i)
             self.series_picks, self.series_cache, self.series_fits, self._series_pair_spec = [], {}, None, None

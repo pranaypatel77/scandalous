@@ -247,7 +247,7 @@ class Main(Fit, Scanning, Thumbs, Notes, Cloud, Model, Files, Series, Components
                                "QPushButton:hover{background:#4a4a55}QPushButton:disabled{color:#888;background:#2c2c31}")
         self.start_btn.setMinimumHeight(0); self.start_btn.setStyleSheet("background:#1f5fa8")
         self.stop_btn = QtWidgets.QPushButton("STOP"); self.stop_btn.setStyleSheet("background:#a33")
-        self.stop_btn.clicked.connect(self.stop_scan); self.stop_btn.setVisible(False)
+        self.stop_btn.clicked.connect(self.stop_or_mesh); self.stop_btn.setVisible(False)
         # RESET, left of SCAN: back to the beginning, after a warning. On while there is something to lose: a scan
         # running, scans of a series kept, or a scan or model on show.
         self.reset_btn = QtWidgets.QPushButton("RESET")
