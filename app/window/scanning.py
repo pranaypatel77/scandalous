@@ -121,10 +121,14 @@ class Scanning:
         self.update_reset()
 
     def update_bar(self):
-        """The bar holds what can be done now: SCAN; while scanning, NEXT SCAN and STOP; after a scan, colour and the
-        CAD model."""
+        """The bar holds what can be done now: SCAN; while scanning, NEXT SCAN and STOP; with scans and no mesh of
+        them, MESH in STOP's place; after a scan, colour and the CAD model."""
         scanning = self.source is not None
-        self.stop_btn.setVisible(self.lapping())
+        mesh = self.can_mesh()
+        self.stop_btn.setVisible(self.lapping() or mesh)
+        self.stop_btn.setText("MESH" if mesh else "STOP")
+        self.stop_btn.setStyleSheet("background:#2a6aa8" if mesh else "background:#a33")
+        self.stop_btn.setToolTip("Build the mesh from the scans" if mesh else "")
         self.lap_colour_btn.setVisible(self.lapping() and self.source.replay is None)
         self.lap_colour_btn.setChecked(self.color_btn.isChecked())
         scanned = not scanning and self.session is not None and self.session.n_points > 0
@@ -171,6 +175,30 @@ class Scanning:
         if self.source:
             self.source.running = False
             self.source.wait(3000)
+
+    def can_mesh(self):
+        """There are scans and no mesh of them (it was deleted, or its build was cancelled), and nothing is running:
+        the button in STOP's place builds it."""
+        if self.source is not None or "mesh" in self.results or self._job is not None or self.building():
+            return False
+        return len(self.series) > 0 or (self.session is not None and self.session.n_points > 0)
+
+    def stop_or_mesh(self):
+        """The button right of SCAN: STOP while scanning; MESH when there are scans with no mesh."""
+        if self.source is not None:
+            return self.stop_scan()
+        if not self.can_mesh():
+            return
+        if self.series:                                     # scans kept as a series (several, or an opened file's)
+            from scandalous.files import scanfile as SF
+            self.series_path = (self.series_path or (SF.stem(self.file_path) + ".stl" if self.file_path
+                                                     else self.next_base() + ".stl"))
+            self.banner("Building the model\u2026", "#555")
+            self.say(f"Building the mesh from {len(self.series)} scan(s).")
+            self.run_merge()
+        else:
+            self.make_mesh(auto=True)
+        self.update_bar()
 
     def stop_scan(self):
         """STOP as the user presses it (the button, or a long hold of the trigger): the scanner is told to stop and
@@ -441,6 +469,7 @@ class Scanning:
         job.finished.connect(lambda j=job: self.job_over(j))
         self.working(0.0, 0.02, 1.0)
         self.cancel_btn.setVisible(True)
+        self.update_bar()                                   # nothing else can be started while it runs
         self.place()
 
     def job_over(self, job):
@@ -452,6 +481,7 @@ class Scanning:
             self._job = None
             self.cancel_btn.setVisible(False)
             self.working()
+            self.update_bar()                               # what the job left decides what is on offer
 
     def job_running(self, job):
         """Whether a job is in the way of starting another of its kind: one that was cancelled is not, though its

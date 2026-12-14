@@ -2338,3 +2338,22 @@ def test_the_cross_on_a_kept_scans_thumbnail_takes_that_scan_out_while_scanning(
     assert win.laps == [kept[1]] and len(win.lap_views) == 1 and win.source is src      # still scanning
     assert "Scan 1." in win.lap_views[0]["btn"].toolTip() and "scan 2" in win.agent.text()
     win.laps = []
+
+
+def test_the_button_right_of_scan_is_stop_while_scanning_and_mesh_for_a_scan_with_no_mesh(win):
+    src = _lap_scan(win)
+    win.update_bar()
+    assert not win.stop_btn.isHidden() and win.stop_btn.text() == "STOP"
+    with mock.patch.object(win, "make_mesh") as mesh:
+        win.stop_btn.click()                            # STOP while scanning: the scanner is told to stop
+        assert src.running is False and not mesh.called
+        win.source = None                               # stopped, with a scan in hand whose build was cancelled
+        win.session.chunks.append(np.zeros((5000, 3), np.float32))
+        win.stop_btn.setEnabled(True)
+        win.update_bar()
+        assert win.stop_btn.text() == "MESH" and not win.stop_btn.isHidden()
+        win.stop_btn.click()
+        mesh.assert_called_once_with(auto=True)
+    win.session = None
+    win.update_bar()
+    assert win.stop_btn.isHidden()
