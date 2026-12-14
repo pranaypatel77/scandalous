@@ -34,6 +34,16 @@ class Thumbs:
         btn.setToolTip(tip)
         return btn
 
+    def delete_button(self, thumb, what):
+        """The cross in the corner of a thumbnail: it deletes what the thumbnail shows, after asking."""
+        x = QtWidgets.QToolButton(thumb); x.setText("\u00d7"); x.setFixedSize(20, 20)
+        x.move(thumb.width() - 26, 6)
+        x.setCursor(QtCore.Qt.PointingHandCursor)
+        x.setToolTip(f"Delete {what}")
+        x.setStyleSheet("QToolButton{border:none;border-radius:10px;background:rgba(20,20,24,200);color:#d8d8e0;"
+                        "font-weight:bold}QToolButton:hover{background:#c0392b;color:#ffffff}")
+        return x
+
     def miss_switch(self, thumb):
         """The switch in the corner of the model's thumbnail: on, the model is drawn in the colours of its miss
         against the scan; off, plain."""
@@ -78,13 +88,31 @@ class Thumbs:
         self.lap_pips.setVisible(n > 0)
         self.place()
 
+    LAP_TIP = "Scan {}. After STOP, click to see this scan alone; click again for the result."
+
+    def lap_index(self, btn):
+        return next(i for i, v in enumerate(self.lap_views) if v["btn"] is btn)
+
+    def drop_lap_view(self, i):
+        """Scan i's thumbnail goes, and the ones after it move up a number."""
+        v = self.lap_views.pop(i)
+        v["btn"].hide(); v["btn"].setParent(None); v["btn"].deleteLater()
+        if self._lap_shown is not None:
+            self._lap_shown = None
+        for k, w in enumerate(self.lap_views):
+            w["btn"].setIcon(QtGui.QIcon(QtGui.QPixmap.fromImage(lap_thumb(w["G"], w["col"], number=k + 1))))
+            w["btn"].setToolTip(self.LAP_TIP.format(k + 1))
+            w["btn"].setChecked(False)
+        self.stack_thumbs()
+
     def add_lap(self, G, col, dots):
         """One scan's cloud (GL coordinates) gets its thumbnail in the stack on the left."""
         i = len(self.lap_views)
-        btn = self.thumb_button(lap_thumb(G, col, number=i + 1),
-                                f"Scan {i + 1}. After STOP, click to see this scan alone; click again for the result.")
-        btn.clicked.connect(lambda _=False, k=i: self.show_lap(k))
-        self.lap_views.append({"G": G, "col": col, "btn": btn, "dots": dots})
+        btn = self.thumb_button(lap_thumb(G, col, number=i + 1), self.LAP_TIP.format(i + 1))
+        btn.clicked.connect(lambda _=False, b=btn: self.show_lap(self.lap_index(b)))        # by its place now: scans can go
+        x = self.delete_button(btn, "this scan")
+        x.clicked.connect(lambda _=False, b=btn: self.delete_lap(self.lap_index(b)))
+        self.lap_views.append({"G": G, "col": col, "btn": btn, "dots": dots, "del_btn": x})
         self.stack_thumbs()
 
     def clear_laps(self):
@@ -115,7 +143,9 @@ class Thumbs:
         else:
             btn = self.thumb_button(image, tip)
             btn.clicked.connect(lambda _=False, k=kind: self.show_result(k))
-            self.results[kind] = {"V": V, "F": F, "colors": colors, "btn": btn}
+            x = self.delete_button(btn, "the mesh" if kind == "mesh" else "the CAD model")
+            x.clicked.connect(lambda _=False, k=kind: self.delete_result(k))
+            self.results[kind] = {"V": V, "F": F, "colors": colors, "btn": btn, "del_btn": x}
         if kind == "model":                             # its miss colours can be switched off, to see it clean
             if "miss_btn" not in self.results[kind]:
                 self.results[kind]["miss_btn"] = self.miss_switch(self.results[kind]["btn"])
@@ -176,3 +206,107 @@ class Thumbs:
             self.view3d.opts["center"] = QtGui.QVector3D(*(float(v) for v in np.median(G, 0)))
             self.view3d.update()
         self.brush(False)
+
+    # --- the cross on a thumbnail: deleting a scan, the mesh or the CAD model
+    BUILDING = "Something is being built: wait for it to finish, or cancel it, and then delete."
+
+    def building(self):
+        return (self.series_busy() or self.job_running(getattr(self, "mesher", None))
+                or self.job_running(self._cad_model_worker))
+
+    def ask_delete(self, text):
+        return QtWidgets.QMessageBox.question(self, "Delete", text) == QtWidgets.QMessageBox.Yes
+
+    def drop_from_file(self, prefixes):
+        """What was deleted goes out of the scan file on show too, so opening the file does not bring it back."""
+        if not self.file_path:
+            return
+        from scandalous.files import scanfile as SF
+        try:
+            SF.remove(self.file_path, prefixes)
+        except OSError as exc:
+            self.statusBar().showMessage(f"Could not take it out of the scan file: {exc}", 8000)
+
+    def forget_cad_model(self, in_file=True):
+        self.drop_result("model")
+        self._cad_result = None
+        for w in (self.cad_text, self.cad_box, self.cad_update_btn, self.cad_card):
+            w.setVisible(False)
+        if in_file:
+            self.drop_from_file(("cad/",))
+
+    def forget_mesh(self, in_file=True):
+        """The mesh goes, and the CAD model with it: the model was made to match that mesh's scan."""
+        self.forget_cad_model(in_file=False)
+        self.drop_result("mesh")
+        if self.mesh_item is not None:
+            self.view3d.removeItem(self.mesh_item); self.mesh_item = None
+        self._shown = self._last_mesh = None
+        self._cad_scan = self._cad_base = None
+        self.cad_model_btn.setVisible(False)
+        self.close_note(); self.brush(False)
+        if in_file:
+            self.drop_from_file(("mesh/", "cad/"))
+
+    def delete_result(self, kind):
+        """The cross on the mesh's or the CAD model's thumbnail."""
+        if kind not in self.results:
+            return
+        if self.building():
+            self.say(self.BUILDING); return
+        if kind == "model":
+            if not self.ask_delete("Delete the CAD model? The scans and the mesh stay."):
+                return
+            self.forget_cad_model()
+            if "mesh" in self.results:
+                self.show_result("mesh")
+            self.say("The CAD model is deleted. Press Model to make one again.")
+        else:
+            also = " and the CAD model made from it" if "model" in self.results else ""
+            if not self.ask_delete(f"Delete the mesh{also}? The scans stay."):
+                return
+            self.forget_mesh()
+            self.cloud_visible(True)
+            self.draw_cloud()
+            if self.lap_views and self.source is None:
+                self.show_lap(0)
+            self.say(f"The mesh{also} is deleted. The scans are kept: open the options to build the mesh again.")
+        self.update_bar()
+        self.update_reset()
+
+    def delete_lap(self, i):
+        """The cross on a scan's thumbnail. Between scans of one press of SCAN the scan is simply not part of the
+        result. After STOP the mesh is built again from the scans that are left; the only scan takes everything on
+        show with it."""
+        if self.building():
+            self.say(self.BUILDING); return
+        n = len(self.lap_views)
+        if self.source is not None:                         # scanning: the thumbnails are the scans kept so far
+            if i >= len(self.laps) or not self.ask_delete(f"Delete scan {i + 1}? It will not be part of the result."):
+                return
+            self.laps.pop(i)
+            self.drop_lap_view(i)
+            self.say(f"Scan {i + 1} is deleted. {len(self.laps)} scan(s) are kept, and the one under way is scan "
+                     f"{len(self.laps) + 1}.")
+        elif n > 1 and len(self.series) == n:
+            if not self.ask_delete(f"Delete scan {i + 1}? The mesh is built again from the other {n - 1} scan(s), which "
+                                   "takes a minute or so. A CAD model made from the old mesh is deleted too."):
+                return
+            from scandalous.files import scanfile as SF
+            self.series_path = (self.series_path or (SF.stem(self.file_path) + ".stl" if self.file_path
+                                                     else self.next_base() + ".stl"))
+            self.series.pop(i)
+            self.drop_lap_view(i)
+            self.series_picks, self.series_cache, self.series_fits, self._series_pair_spec = [], {}, None, None
+            self.forget_mesh(in_file=False)                 # the build writes the file again
+            self.banner("Building the model\u2026", "#555")
+            self.say(f"Scan {i + 1} is deleted. Building the mesh again from the other {n - 1} scan(s).")
+            self.run_merge()
+        elif n == 1:
+            if not self.ask_delete("Delete this scan? It is the only one, so everything on show is cleared. Files "
+                                   "already saved stay."):
+                return
+            self.clear_all()
+        else:
+            self.say("These scans cannot be told apart from their thumbnails any more: press RESET to clear them all.")
+        self.update_reset()
