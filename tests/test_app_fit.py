@@ -76,6 +76,63 @@ def test_the_view_glides_and_a_stray_point_does_not_move_it(win):
     assert d0 < d1 < win.fit_distance(win.scan_ball()[1]) and win.view3d.opts["distance"] == d1
 
 
+def test_a_frame_placed_far_from_the_part_does_not_zoom_the_view_out(win):
+    _begin(win)
+    _sweep(win, -40, 40, frames=300, seed=1)                # a small part, swept many times
+    _settle(win)
+    _, radius = win.scan_ball()
+    lost = (np.random.default_rng(4).random((40, 3)) * 20 + [600, 300, 250]).astype(np.float32)
+    win.on_points(lost, dict(_tracked(), frame=77_000, scanner=np.zeros(3)))     # one frame placed wrongly
+    _settle(win)
+    assert win.view3d.opts["distance"] == 450 and win.scan_ball()[1] < radius * 1.05
+    win.reset_view_btn.click()                              # and Reset view frames the part, not the lost frame
+    assert win.view3d.opts["distance"] < 450
+
+
+def test_the_sample_of_a_long_scan_stays_even_so_a_part_scanned_late_is_still_framed(win):
+    _begin(win)
+    _sweep(win, -40, 40, frames=500, seed=1)                # more points than the sample holds
+    assert win._sampled > win.FIT_SAMPLE
+    _sweep(win, -40, 900, frames=500, seed=2)               # then the rest of a long part
+    _settle(win)
+    assert win.view3d.opts["distance"] > 900 and _in_sight(win)
+
+
+def test_the_board_a_part_stands_on_is_not_what_the_view_frames(win):
+    _begin(win)
+    rng = np.random.default_rng(5)
+    for k in range(200):                                    # the scanner sweeps the board all round the part
+        board = (rng.random((60, 3)) * [800, 800, 1.0] - [400, 400, 0.5]).astype(np.float32)
+        win.on_points(board, dict(_tracked(), frame=50_000 + k * 30, scanner=np.array([0.0, 0.0, 400.0])))
+    _settle(win)
+    assert win.view3d.opts["distance"] == 450 and win.scan_ball()[1] < 80
+    win.clear_cloud()
+    _begin(win)
+    for k in range(200):                                    # a flat part: nothing stands above the board
+        flat = (rng.random((60, 3)) * [800, 800, 1.0] - [400, 400, 0.5]).astype(np.float32)
+        win.on_points(flat, dict(_tracked(), frame=50_000 + k * 30, scanner=np.array([0.0, 0.0, 400.0])))
+    _settle(win)
+    assert win.view3d.opts["distance"] == 450 and win.scan_ball()[1] < 80       # the part first scanned still stands above
+
+
+def test_the_view_comes_in_on_a_small_part_once_there_is_enough_of_it_to_judge(win):
+    _begin(win)
+    _sweep(win, -40, 40, frames=200, seed=1)                # too little scanned yet to say how big the part is
+    _settle(win)
+    assert win._sampled < win.FIT_SETTLED and win.view3d.opts["distance"] == 450
+    _sweep(win, -40, 40, frames=400, seed=2)
+    CLOCK[0] += 1.0
+    win.fit_view(now=CLOCK[0])
+    first = win.view3d.opts["distance"]
+    assert win.fit_distance(win.scan_ball()[1]) < first < 450       # it glides in
+    _settle(win, 80)
+    near = win.view3d.opts["distance"]
+    assert max(win.fit_distance(win.scan_ball()[1]), win.FIT_NEAREST) <= near < 450 * win.FIT_ROOMY + 1 and _in_sight(win)
+    _sweep(win, -40, 40, frames=50, seed=3)                 # more of the same part: the view is still
+    _settle(win)
+    assert win.view3d.opts["distance"] == near
+
+
 def test_after_the_user_zooms_or_pans_the_view_is_left_alone_until_reset_view(win, qapp):
     _begin(win)
     _settle(win)
@@ -105,7 +162,7 @@ def test_a_new_scan_starts_with_no_box_and_reset_view_with_nothing_scanned_is_as
     _start_handheld(win)
     _sweep(win, -40, 900)
     win.clear_cloud()
-    assert win._bounds is None and not win._fit_hold
+    assert win.scan_ball() is None and not win._fit_hold
     win.reset_view()
     assert win.view3d.opts["distance"] == 450
 
