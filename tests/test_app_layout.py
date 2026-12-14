@@ -50,6 +50,9 @@ class Scanned:
     """A finished handheld scan, as far as the window needs one."""
     n_points, color_frames, board_mode = 5000, [], True
 
+    def board(self):
+        return None
+
 
 def test_the_3d_view_is_the_whole_window(win):
     assert win.centralWidget() is win.bench
@@ -96,6 +99,10 @@ def test_the_edge_is_only_for_distance(win):
 
 def test_after_a_scan_the_bar_offers_colour_and_the_model(win):
     win.session = Scanned()
+    win.update_bar()
+    shown = [b.text() for b in win.bar.findChildren(QtWidgets.QPushButton) if not b.isHidden()]
+    assert shown == ["RESET", "SCAN", "MESH", "Scan colour"]                    # scanned and not meshed yet: MESH builds it
+    win.keep_result("mesh", np.eye(3), np.array([[0, 1, 2]]))
     win.offer_cad_model({"points": np.zeros((5, 3)), "board": np.r_[0, 0, 0, 0, 0, 1.0]}, "/tmp/x")
     shown = [b.text() for b in win.bar.findChildren(QtWidgets.QPushButton) if not b.isHidden()]
     assert shown == ["RESET", "SCAN", "Scan colour", "Model"]
