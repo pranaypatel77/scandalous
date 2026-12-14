@@ -10,7 +10,7 @@ extension points — scanner driver, scan mode, model provider, mesher, modeller
 You need Python 3.12 and [uv](https://docs.astral.sh/uv/).
 
 ```sh
-git clone https://github.com/gigamassive/scandalous.git
+git clone https://github.com/pranaypatel77/scandalous.git
 cd scandalous
 tools/install.sh        # syncs the environment and writes the desktop entry
 ```
