@@ -23,6 +23,8 @@ COARSE_MM = 5.0
 MAX_GRID = 96
 AMBIGUOUS = 0.9         # a second distinct fit scoring this close to the best one means the shape alone cannot decide
 PLAUSIBLE = 0.8         # fits scoring at least this share of the best one are offered as alternatives
+HALF_TURN = 150.0       # degrees: two placements at least this far apart are the same shape the other way round
+WITNESS_GAIN = 1.1      # a later scan must fit at least this much better for an earlier one to be turned round for it
 GOOD_FIT = 0.3          # below this score the scans probably do not fit together at all
 NO_FIT = 0.1            # below this one, with no outline match either, next to nothing of the scan lies on the others:
                         # wherever it was put would be wrong, so it is left out of the result
@@ -51,6 +53,7 @@ class Alignment:
     detail: float = float("nan")    # share of the surface both scans saw that lies more than DETAIL_DEEP apart; nan: not
                                     # compared, or too little seen by both
     by_detail: bool = False         # put first because its details agree clearly better than any other fit's
+    witness: int = 0                # put first because scan number `witness`, added later, fits the result better so
 
 
 def main_clusters(P, cell=4.0, min_frac=0.02):
@@ -662,7 +665,7 @@ def plausible(fits):
     rest = [a for a in fits if not a.turned]
     best = max((a.score for a in rest), default=0.0)
     close = [a for a in rest if a.score >= PLAUSIBLE * best] if best > 0 else rest[:1]
-    chosen = [a for a in fits if a.by_detail and not a.turned and not any(a is b for b in close)]
+    chosen = [a for a in fits if (a.by_detail or a.witness) and not a.turned and not any(a is b for b in close)]
     return (len(fits) - len(rest)) + len(close) + len(chosen)
 
 
@@ -707,7 +710,72 @@ def _polish(parts, markers=None):
     return parts
 
 
+def _apart(a, b):
+    """Degrees between two placements."""
+    return float(np.degrees(np.arccos(np.clip((np.trace(a.R.T @ b.R) - 1) / 2, -1.0, 1.0))))
+
+
+def _in_doubt(fits):
+    """The two leading fits are the same shape half a turn apart and nothing told them apart."""
+    return (len(fits) > 1 and is_ambiguous(fits) and not fits[0].turned and not fits[1].turned
+            and _apart(fits[0], fits[1]) >= HALF_TURN)
+
+
+def _by_later_scan(scans, result, cache, n_rot, keep, log, pairs):
+    """A later scan as the witness for an earlier one. -> the result, merged again if an earlier scan was turned.
+
+    Two scans of a part that looks alike from both ends (a tray with a cutout in one end wall), each taken from the
+    same side with the part turned half round in between, lie on each other best the wrong way round: each saw the
+    same half of the inside, and the cutout is too small to outweigh that. The pair then looks the same from both
+    ends, and the next scan fits it equally well either way. So when a scan cannot choose between two placements
+    half a turn apart, each earlier scan is tried the other way round: if the later scan then fits clearly better
+    (WITNESS_GAIN), that is how the earlier one goes. Which way round the later scan itself goes may still be in
+    doubt, and is reported so."""
+    fits = result["fits"]
+    for k in range(1, len(fits)):
+        if k + 1 in result["left_out"] or not _in_doubt(fits[k]):
+            continue
+        for j in range(k):
+            lead = fits[j][0]
+            others = [i for i, a in enumerate(fits[j][:6]) if i and not a.turned and not misfit(a) and a.conflict < 0.1
+                      and a.overlap >= GOOD_FIT and _apart(lead, a) >= HALF_TURN]
+            if lead.turned or lead.by_detail or not others:
+                continue
+            i = others[0]
+            log(f"scan {k + 2} fits two ways round: trying scan {j + 2} the other way round")
+            picks = [0] * len(fits)
+            picks[j] = i
+            trial = _merge(scans, picks, cache, n_rot, keep, log, pairs)["fits"][k]
+            if trial[0].score < WITNESS_GAIN * fits[k][0].score:
+                continue
+            log(f"scan {j + 2} is turned half round: scan {k + 2} then fits {100 * trial[0].overlap:.0f}% of the way, "
+                f"against {100 * fits[k][0].overlap:.0f}%")
+            a = fits[j].pop(i)                          # the list in the cache: the other way round now leads it
+            a.witness = k + 2
+            fits[j].insert(0, a)
+            for later in range(j + 1, len(fits)):       # the fits of the scans after it were kept by which was picked
+                moved = {}
+                for key, v in cache.get(later, {}).items():
+                    q = 0 if key[j] == i else key[j] + 1 if key[j] < i else key[j]
+                    moved[key[:j] + (q,) + key[j + 1:]] = v
+                cache[later] = moved
+            return _merge(scans, [0] * len(fits), cache, n_rot, keep, log, pairs)
+    return result
+
+
 def merge_scans(scans, picks=None, cache=None, n_rot=N_ROTATIONS, keep=N_REFINED, log=lambda *_: None, pairs=None):
+    """Scans (dicts from HandheldSession.cleaned()) -> dict(scan, fits, picks, left_out): see _merge. The first time
+    scans are merged (no fit picked by the user yet), a later scan that fits two ways round is used to check which
+    way round the earlier ones go (_by_later_scan)."""
+    cache = {} if cache is None else cache
+    result = _merge(scans, picks, cache, n_rot, keep, log, pairs)
+    if not any(result["picks"]) and not cache.get("checked"):
+        cache["checked"] = True
+        result = _by_later_scan(scans, result, cache, n_rot, keep, log, pairs)
+    return result
+
+
+def _merge(scans, picks=None, cache=None, n_rot=N_ROTATIONS, keep=N_REFINED, log=lambda *_: None, pairs=None):
     """Scans (dicts from HandheldSession.cleaned()) -> dict(scan, fits, picks, left_out). The first scan stays where
     it is. A scan that fits none of the others (its fit scores below NO_FIT) is not in the merged scan: left_out
     lists such scans by their place in `scans`.
@@ -832,6 +900,7 @@ def describe(result):
                          f"fit {pick % len(fits) + 1} of {plausible(fits)}{doubt}")
             continue
         note = "poor fit, check the result" if a.score < GOOD_FIT else f"fit {pick + 1} of {plausible(fits)}"
-        how = ", chosen by its details" if a.by_detail else ""
+        how = (f", turned half round because scan {a.witness} fits it better so" if a.witness
+               else ", chosen by its details" if a.by_detail else "")
         lines.append(f"Scan {k + 2}: {100 * a.overlap:.0f}% overlap{how}, {note}{doubt}")
     return lines
