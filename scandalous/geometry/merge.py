@@ -25,6 +25,14 @@ AMBIGUOUS = 0.9         # a second distinct fit scoring this close to the best o
 PLAUSIBLE = 0.8         # fits scoring at least this share of the best one are offered as alternatives
 HALF_TURN = 150.0       # degrees: two placements at least this far apart are the same shape the other way round
 WITNESS_GAIN = 1.1      # a later scan must fit at least this much better for an earlier one to be turned round for it
+HOLE_CELL = 0.6         # mm: how finely the scans are compared for surface lying in the other's openings
+HOLE_NEAR = 1.5         # mm: with none of the other scan this close, a point is on surface the other scan does not have
+HOLE_REACH = 8.0        # mm: ... and the other scan's own surface within this, in the same plane, is what surrounds it
+HOLE_FLAT = 0.7         # mm: how far off the point's plane that surface may lie
+HOLE_SIDES = 6          # of 8 directions round the point that must have it: a cutout in a rim is open on one side,
+                        # and the straight edge of what a scan reached has it on four or five
+HOLE_CLEAR = 3.0        # one placement must fill this many times the surface the other fills, and
+HOLE_FEW = 50           # ... this many points more, for the openings to say which is right
 GOOD_FIT = 0.3          # below this score the scans probably do not fit together at all
 NO_FIT = 0.1            # below this one, with no outline match either, next to nothing of the scan lies on the others:
                         # wherever it was put would be wrong, so it is left out of the result
@@ -53,6 +61,7 @@ class Alignment:
     detail: float = float("nan")    # share of the surface both scans saw that lies more than DETAIL_DEEP apart; nan: not
                                     # compared, or too little seen by both
     by_detail: bool = False         # put first because its details agree clearly better than any other fit's
+    by_openings: bool = False       # put first, or kept first, because a cutout or hole lines up this way round only
     witness: int = 0                # put first because scan number `witness`, added later, fits the result better so
 
 
@@ -143,7 +152,8 @@ class _Cloud:
     """A scan prepared for matching: thinned points, outward normals, and sample points of the space it saw as empty."""
 
     def __init__(self, P, O):
-        self.full = P                                               # every point: small details live here
+        self.full, self.origins = P, O                              # every point: small details live here
+        self._fine = None
         i = _thin(P, 1.5)
         self.P, O = P[i], O[i]
         self.N = estimate_normals(self.P, O, k=16, radius=5.0)[0]
@@ -158,6 +168,15 @@ class _Cloud:
         far = self.tree.query(E, distance_upper_bound=6.0)[0]       # never call the neighbourhood of a surface empty
         self.E = E[~np.isfinite(far)]
         self.empty_tree = cKDTree(self.E) if len(self.E) else None
+
+
+    def fine(self):
+        """The scan thinned only to HOLE_CELL, with normals -> (P, N): fine enough to see a small cutout."""
+        if self._fine is None:
+            i = _thin(self.full, HOLE_CELL)
+            P = self.full[i]
+            self._fine = (P, estimate_normals(P, self.origins[i], k=12, radius=2.5)[0])
+        return self._fine
 
 
 def rotations(n):
@@ -304,6 +323,66 @@ def _by_detail(fits, moving, fixed, log=lambda *_: None):
     log(f"of the {len(known)} fits compared, the details agree in one: {100 * known[0].detail:.1f}% of the shared "
         f"surface out of place, against {100 * known[1].detail:.1f}% at best in the others")
     return [known[0]] + [a for a in fits if a is not known[0]]
+
+
+def _fills(P, N, Q, QN):
+    """How many points of one scan (P, normals N) lie in an opening of the other's surface (Q, QN): the other scan has
+    nothing beside the point, yet has surface of its own in the point's plane, facing the same way, round it on most
+    sides. A wall laid over a cutout is such surface; surface the other scan merely did not reach is not, because
+    nothing of the other scan surrounds it."""
+    tree = cKDTree(Q)
+    alone = np.where(~np.isfinite(tree.query(P, distance_upper_bound=HOLE_NEAR)[0]))[0]
+    count = 0
+    for k, near in zip(alone, tree.query_ball_point(P[alone], HOLE_REACH)):
+        if len(near) < 12:
+            continue
+        near, n = np.asarray(near), N[k]
+        D = Q[near] - P[k]
+        h = D @ n
+        same = (np.abs(h) < HOLE_FLAT) & (QN[near] @ n > 0.8)
+        if same.sum() < 12:
+            continue
+        D = D[same] - np.outer(h[same], n)
+        u = np.cross(n, [1.0, 0.0, 0.0] if abs(n[0]) < 0.9 else [0.0, 1.0, 0.0])
+        u /= np.linalg.norm(u)
+        sides = np.unique((np.arctan2(D @ np.cross(n, u), D @ u) / (np.pi / 4)).astype(int) % 8)
+        count += len(sides) >= HOLE_SIDES
+    return int(count)
+
+
+def _openings(moving, fixed, a):
+    """(moving surface lying in the fixed scan's openings, fixed surface lying in the moving scan's) under fit a."""
+    (P, N), (Q, QN) = moving.fine(), fixed.fine()
+    X, XN = P @ a.R.T + a.t, N @ a.R.T
+    return _fills(X, XN, Q, QN), _fills(Q, QN, X, XN)
+
+
+def _by_openings(fits, moving, fixed, log=lambda *_: None):
+    """The ranked fits, with the leading one checked against the same placement half a turn round by their openings.
+
+    A part that looks alike from both ends but for a cutout (a tray with a notch in one end wall) lies on itself
+    almost as well the wrong way round, and better when each scan saw the same half of it. The cutout is too small a
+    share of the surface for the score to notice; but the wrong way round, one scan's wall lies in the other's
+    cutout. If the leading fit puts clearly more surface into openings than its half turn does, the half turn leads."""
+    lead = fits[0] if fits else None
+    if lead is None or lead.turned:
+        return fits
+    others = [a for a in fits[1:6] if not a.turned and not misfit(a) and a.conflict < 0.1 and a.overlap >= GOOD_FIT
+              and _apart(lead, a) >= HALF_TURN]
+    if not others:
+        return fits
+    other = others[0]
+    mine, theirs = _openings(moving, fixed, lead), _openings(moving, fixed, other)
+
+    def more(x, y):
+        return any(p >= HOLE_CLEAR * q + HOLE_FEW for p, q in zip(x, y))
+    if more(mine, theirs) and not more(theirs, mine):
+        other.by_openings = True
+        log(f"the other way round fits the openings: {sum(theirs)} points of surface lie in an opening, against {sum(mine)}")
+        return [other] + [a for a in fits if a is not other]
+    if more(theirs, mine) and not more(mine, theirs):
+        lead.by_openings = True                     # the openings agree with the leading fit: it is not in doubt
+    return fits
 
 
 def _axis_starts(moving, fixed):
@@ -656,7 +735,8 @@ def register(moving, fixed, n_rot=N_ROTATIONS, keep=N_REFINED, log=lambda *_: No
 
 def is_ambiguous(fits):
     """The shape alone cannot decide: a second fit scores close to the first, and the details did not settle it."""
-    return len(fits) > 1 and not fits[0].by_detail and fits[1].score >= AMBIGUOUS * fits[0].score
+    return (len(fits) > 1 and not fits[0].by_detail and not fits[0].by_openings
+            and fits[1].score >= AMBIGUOUS * fits[0].score)
 
 
 def plausible(fits):
@@ -665,7 +745,7 @@ def plausible(fits):
     rest = [a for a in fits if not a.turned]
     best = max((a.score for a in rest), default=0.0)
     close = [a for a in rest if a.score >= PLAUSIBLE * best] if best > 0 else rest[:1]
-    chosen = [a for a in fits if (a.by_detail or a.witness) and not a.turned and not any(a is b for b in close)]
+    chosen = [a for a in fits if (a.by_detail or a.by_openings or a.witness) and not a.turned and not any(a is b for b in close)]
     return (len(fits) - len(rest)) + len(close) + len(chosen)
 
 
@@ -679,7 +759,7 @@ def undecided(fits, pick=0):
     """The fit in use disagrees in its details with the other scan and no other fit stood out: the shape fits several
     ways and nothing here can tell which is right."""
     a = fits[pick % len(fits)]
-    return plausible(fits) > 1 and not any(b.by_detail for b in fits) and a.detail == a.detail and a.detail >= DETAIL_FLOOR
+    return plausible(fits) > 1 and not any(b.by_detail or b.by_openings for b in fits) and a.detail == a.detail and a.detail >= DETAIL_FLOOR
 
 
 def next_picks(fits, picks):
@@ -851,6 +931,7 @@ def _merge(scans, picks=None, cache=None, n_rot=N_ROTATIONS, keep=N_REFINED, log
                         f"outline out of place, against {good[1].proud:.0f}")
                 fits = good + fits                      # what the user was asked to do comes first
             fits = _by_detail(fits, moving, fixed, log)     # ... unless the details say otherwise
+            fits = _by_openings(fits, moving, fixed, log)   # ... or a cutout lines up only the other way round
             cache[k][key] = fits
         fits = cache[k][key]
         if not fits:
@@ -901,6 +982,7 @@ def describe(result):
             continue
         note = "poor fit, check the result" if a.score < GOOD_FIT else f"fit {pick + 1} of {plausible(fits)}"
         how = (f", turned half round because scan {a.witness} fits it better so" if a.witness
-               else ", chosen by its details" if a.by_detail else "")
+               else ", chosen by its details" if a.by_detail
+               else ", the way round its openings line up" if a.by_openings else "")
         lines.append(f"Scan {k + 2}: {100 * a.overlap:.0f}% overlap{how}, {note}{doubt}")
     return lines
