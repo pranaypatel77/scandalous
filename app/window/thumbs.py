@@ -222,8 +222,9 @@ class Thumbs:
         if not self.file_path:
             return
         from scandalous.files import scanfile as SF
+        from app.workers.job import off_window_thread
         try:
-            SF.remove(self.file_path, prefixes)
+            off_window_thread(lambda: SF.remove(self.file_path, prefixes))     # the file is written again: seconds
         except OSError as exc:
             self.statusBar().showMessage(f"Could not take it out of the scan file: {exc}", 8000)
 

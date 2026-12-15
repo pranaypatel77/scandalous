@@ -262,3 +262,9 @@ def test_a_switch_on_the_models_thumbnail_takes_the_miss_colours_off_and_puts_th
     assert win.mesh_item is shown and win._result_shown == "mesh"
     win.keep_result("model", r["V"], r["F"])                                  # a model with no colours: nothing to switch
     assert win.results["model"]["miss_btn"].isHidden()
+
+
+def test_a_model_that_cannot_be_corrected_in_words_says_so_and_names_the_modeller_that_can():
+    from app.workers.cad_model import cad_report
+    text = cad_report({"revisable": False, "summary": "surfaces: 120, explained 46%", "match": {"within2": 0.46}})
+    assert "46% of the scan" in text and "cannot be corrected in words" in text and "By description (agent)" in text

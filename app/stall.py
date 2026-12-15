@@ -55,9 +55,10 @@ class StallWatch:
     def look(self):
         """One look at the beat: a stall under way gets its stack taken, once."""
         if self._seen is None and self.clock() - self.last > self.limit:
-            frame = sys._current_frames().get(self.thread_id)
+            frames = sys._current_frames()
+            frame = frames.get(self.thread_id)
             if frame is not None:
-                self._seen = where(frame)
+                self._seen = where(frame) + others(frames, (self.thread_id, threading.get_ident()))
 
     def start(self):
         def watch():
@@ -78,6 +79,22 @@ def where(frame, most=8):
         name = f.filename[len(root):] if f.filename.startswith(root) else os.path.join("…", os.path.basename(f.filename))
         lines.append(f"    {name}:{f.lineno} {f.name}")
     return "\n".join(lines)
+
+
+WAITING = ("wait", "acquire", "select", "accept", "recv", "get", "sleep", "_wait_for_tstate_lock", "poll")
+
+
+def others(frames, skip, most=3):
+    """What the other threads are doing during a stall, as lines for the entry: a job that holds the interpreter (a
+    long call that does not let other threads run) stalls the window although the window's own stack shows it idle.
+    Threads that are only waiting are left out."""
+    names = {t.ident: t.name for t in threading.enumerate()}
+    out = []
+    for ident, frame in frames.items():
+        if ident in skip or frame.f_code.co_name in WAITING:
+            continue
+        out.append(f"\n  meanwhile, thread {names.get(ident, ident)}:\n" + where(frame, 5))
+    return "".join(out[:most])
 
 
 def watch_window(window, path):

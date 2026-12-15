@@ -52,6 +52,36 @@ class Job(QtCore.QThread):
         self.progress.emit(sum(secs[:i]) / total, sum(secs[:i + 1]) / total, secs[i] * scale)
 
 
+def off_window_thread(work):
+    """Run `work()` on another thread and wait for it here with the window still drawn: it repaints and its bars move,
+    and clicks and keys are held back until the work is done, so nothing else starts in the middle. -> what `work`
+    returns; what it raises is raised here. For work of a few seconds that the caller needs the result of (reading
+    or rewriting a scan file); a long job is a Job."""
+    import threading
+    if QtCore.QCoreApplication.instance() is None or QtCore.QThread.currentThread() is not QtCore.QCoreApplication.instance().thread():
+        return work()
+    box, loop = {}, QtCore.QEventLoop()
+
+    def run():
+        try:
+            box["value"] = work()
+        except BaseException as exc:
+            box["error"] = exc
+
+    t = threading.Thread(target=run, name="off-window-thread", daemon=True)
+    t.start()
+    done = QtCore.QTimer()                          # looked at from the window's thread: nothing is sent across
+    done.timeout.connect(lambda: box and loop.quit())
+    done.start(5)
+    if not box:
+        loop.exec(QtCore.QEventLoop.ExcludeUserInputEvents)
+    done.stop()
+    t.join()
+    if "error" in box:
+        raise box["error"]
+    return box["value"]
+
+
 def gpu_for_job():
     """Use the GPU for the job starting now only if it has room: other programs share it, and a step that runs out of
     memory there has only wasted time. -> where the heavy work will run, in words."""
