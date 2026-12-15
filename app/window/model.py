@@ -120,7 +120,10 @@ class Model:
             return
         self.close_note()
         self.cad_model_btn.setEnabled(False); self.cad_update_btn.setEnabled(False)
-        self._cad_model_worker = CadModelWorker(self._cad_scan, self._cad_base, previous, notes=self.notes)
+        scan, mesh = self._cad_scan, self.results.get("mesh")
+        if mesh is not None and scan is not None and "V" not in scan:       # the contract: V, F when it is meshed
+            scan = dict(scan, V=mesh["V"], F=mesh["F"])
+        self._cad_model_worker = CadModelWorker(scan, self._cad_base, previous, notes=self.notes)
         self._cad_model_worker.log.connect(self.say)
         self._cad_model_worker.done.connect(self.on_cad_model)
         self.watch(self._cad_model_worker)

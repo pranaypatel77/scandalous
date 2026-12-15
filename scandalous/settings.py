@@ -36,11 +36,48 @@ def save_key(name, key, config_dir=None):
 
 def remove_key(name, config_dir=None):
     """Remove a provider's key file. -> True when there was one, False when there was none."""
+    var = env_var(name)
+    if os.environ.get(var) and os.environ.get(var) == _OURS.pop(var, None):
+        del os.environ[var]                      # the app put it there from this file: it goes with the file
     try:
         os.remove(key_path(name, config_dir))
         return True
     except OSError:
         return False
+
+
+_OURS = {}      # variable -> the key this app put in the environment from a saved file: not the user's own setting
+
+
+def env_var(name):
+    """The environment variable a provider's key is read from: ``anthropic`` -> ``ANTHROPIC_API_KEY``."""
+    return name.upper() + "_API_KEY"
+
+
+def set_by_user(name, env=None):
+    """Whether the provider's variable was set outside the app (it wins), not put there by the app from a file."""
+    env = os.environ if env is None else env
+    var = env_var(name)
+    return bool(env.get(var)) and env.get(var) != _OURS.get(var)
+
+
+def put_in_env(name, key, env=None):
+    """Put a key read from a file where the provider reads it, remembered as the app's own doing."""
+    env = os.environ if env is None else env
+    env[env_var(name)] = _OURS[env_var(name)] = key
+
+
+def use_saved_key(name, env=None, config_dir=None):
+    """Put the provider's saved key in the environment, which is where a provider reads it, so a key saved in
+    Settings is the one requests are made with, at once. A variable the user set wins and is left alone.
+    -> True when a key is in the environment afterwards."""
+    env = os.environ if env is None else env
+    if set_by_user(name, env):
+        return True
+    key, _note = read_key(name, env={}, config_dir=config_dir)
+    if key:
+        put_in_env(name, key, env)
+    return bool(env.get(env_var(name)))
 
 
 def read_key(name, env=None, config_dir=None):
@@ -49,9 +86,8 @@ def read_key(name, env=None, config_dir=None):
     when there is no key). The key itself is never put in the note. The environment variable for a provider is
     its name upper-cased with ``_API_KEY`` (``fake`` -> ``FAKE_API_KEY``, ``anthropic`` -> ``ANTHROPIC_API_KEY``)."""
     env = os.environ if env is None else env
-    env_var = name.upper() + "_API_KEY"
-    if env.get(env_var):
-        return env[env_var], "from the environment"
+    if set_by_user(name, env):
+        return env[env_var(name)], "from the environment"
     path = key_path(name, config_dir)
     try:
         with open(path) as f:

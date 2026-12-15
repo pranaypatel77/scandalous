@@ -177,6 +177,20 @@ def test_update_sends_the_users_words_with_the_earlier_result(win, hxmod, scan, 
     assert win.cad_box.toPlainText() == ""                                    # taken: the box is ready for the next one
 
 
+def test_the_modeller_is_given_the_mesh_with_the_scan(win, scan, monkeypatch):
+    # a modeller that works from the mesh (surface fitting) fails without it
+    swap(monkeypatch, "CadModelWorker", FakeWorker)
+    FakeWorker.made.clear()
+    win.offer_cad_model(scan, "/tmp/x")
+    V, F = np.eye(3), np.array([[0, 1, 2]])
+    win.results["mesh"] = {"V": V, "F": F, "colors": None, "btn": None, "del_btn": None}
+    win._start_cad_model()
+    sent = FakeWorker.made[0].scan
+    assert sent["V"] is V and sent["F"] is F and sent["points"] is scan["points"]
+    assert "V" not in win._cad_scan                                           # the scan kept is not changed
+    win.results.pop("mesh")
+
+
 def test_a_failed_model_keeps_what_was_there(win, hxmod, scan, tmp_path, monkeypatch):
     monkeypatch.setattr(A, "write_description", describing([]))
     r, msg = run(hxmod.CadModelWorker(scan, str(tmp_path / "hx_test")))

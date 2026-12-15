@@ -25,26 +25,26 @@ def model_key_in_force(provider, env=None, config_dir=None):
 class TestProviderWorker(QtCore.QThread):
     """The Settings window's Test button: exactly one small request to the provider, off the UI thread.
 
-    The key typed (or saved) goes into the environment of this request only, and is removed again before the
-    worker ends — on success and on failure alike. `provider_factory` is how the provider is built (a test
-    stands a fake in for it); the default builds the real one from the environment."""
+    A key typed goes into the environment of this request only, and what was there before is put back when the
+    worker ends, on success and on failure alike; with nothing typed the key in force is tested. The provider
+    is built after the key is in place, since a provider reads its key when it is built: `provider_factory` is
+    how (a test stands a fake in for it); the default builds a new one of the same kind."""
     done = QtCore.Signal(str)          # "ok" or "error"
     message = QtCore.Signal(str)       # what the provider said: the answer, or its error
 
     def __init__(self, provider, key, base_url=None, provider_factory=None, parent=None):
         super().__init__(parent)
         self._provider, self._key, self._base_url = provider, key, base_url
-        self._factory = provider_factory or (lambda: provider)
-        self._env_key = self._env_base = None
+        self._factory = provider_factory or type(provider)
 
     def run(self):
+        before = {}
         try:
-            if self._key:
-                self._env_key = self._provider.settings.get("key")
-                os.environ[self._env_key] = self._key
-            if self._base_url:
-                self._env_base = "ANTHROPIC_BASE_URL"
-                os.environ[self._env_base] = self._base_url
+            for name, value in ((self._provider.settings.get("key"), self._key),
+                                ("ANTHROPIC_BASE_URL", self._base_url)):
+                if name and value:
+                    before[name] = os.environ.get(name)
+                    os.environ[name] = value
             p = self._factory()
             ans = p.answer("Say ok.", schema={"type": "object",
                                               "properties": {"ok": {"type": "boolean"}},
@@ -55,9 +55,11 @@ class TestProviderWorker(QtCore.QThread):
             self.message.emit("%s: %s" % (type(exc).__name__, exc))
             self.done.emit("error")
         finally:
-            for name, value in ((self._env_key, self._key), (self._env_base, self._base_url)):
-                if name:
+            for name, was in before.items():
+                if was is None:
                     os.environ.pop(name, None)
+                else:
+                    os.environ[name] = was
 
 
 def provider_page(provider, config_dir=None):
@@ -92,7 +94,7 @@ def provider_page(provider, config_dir=None):
     env_note.setStyleSheet("color:#777;font-size:11px")
     lay.addRow(env_note)
     env_key = provider.settings.get("key")
-    if env_key and os.environ.get(env_key):
+    if env_key and SETTINGS.set_by_user(provider.name):
         env_note.setText(f"{env_key} is set in the environment: it wins over the saved key.")
 
     def get():
@@ -319,6 +321,7 @@ class SettingsDialog(QtWidgets.QDialog):
         vals = self._getters[p.name]()
         if vals["key"]:
             SETTINGS.save_key(p.name, vals["key"], self._config_dir)
+            SETTINGS.use_saved_key(p.name, config_dir=self._config_dir)     # requests use it from now on
         page = self._tabs.currentWidget()
         for w in page.findChildren(QtWidgets.QLabel):
             if w.text().startswith(("a key is set", "no key")):
