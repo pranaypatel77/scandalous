@@ -22,3 +22,6 @@ class StandardMerge(Merge):
 
     def describe(self, result):
         return merge.describe(result)
+
+    def ways(self, fits):
+        return [merge.plausible(f) for f in fits]

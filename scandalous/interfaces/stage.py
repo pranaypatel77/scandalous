@@ -59,6 +59,10 @@ class Merge(_Stage):
         """One line per added scan: how well it fit."""
         raise NotImplementedError
 
+    def ways(self, fits):
+        """For each added scan, how many placements are on offer (picks 0 .. n - 1): 1 when there is no other."""
+        return [1 for _ in fits]
+
 
 class Clean(_Stage):
     """Strays out of a scan."""

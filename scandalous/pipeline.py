@@ -145,6 +145,11 @@ def describe(result):
     return get_stage("merge", "describe")(result)
 
 
+def ways(fits):
+    """For each added scan, how many placements are on offer: 1 when there is no other."""
+    return get_stage("merge", "ways")(fits)
+
+
 def mesh_scan(scan, **kw):
     """Meshing: a scan -> (V, F) in mm, outward-wound."""
     return get_stage("mesh", "mesh_scan")(scan, **kw)

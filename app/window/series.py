@@ -38,6 +38,7 @@ class Series:
         can_retry = bool(self.series_fits) and self.series_path and PL.next_picks(self.series_fits, self.series_picks) is not None
         self.series_next_btn.setEnabled(not busy and bool(can_retry))
         self.start_btn.setEnabled(not busy)
+        self.update_turn_buttons()
 
     def add_to_series(self):
         if self.series_busy():

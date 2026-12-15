@@ -466,3 +466,33 @@ def test_with_scans_and_no_mesh_the_button_in_stops_place_is_mesh_and_builds_it(
     win.drop_result("mesh"); win.update_bar()
     assert win.stop_btn.isHidden()
     win._job = None
+
+
+def test_a_scan_that_can_be_placed_more_than_one_way_is_turned_from_its_thumbnail(win, hxmod, tmp_path, monkeypatch):
+    from scandalous.geometry.merge import Alignment
+    w, (L, F, result, msg) = built(hxmod, monkeypatch, str(tmp_path / "m.stl"))
+    assert win.open_file(w.scan_file) is True
+    turns = [v["turn_btn"] for v in win.lap_views]
+    assert len(turns) == 2 and all(t.isHidden() for t in turns)        # the scans have not been put together here yet
+    half = np.diag([-1.0, -1.0, 1.0])
+    two = [Alignment(np.eye(3), np.zeros(3), 0.56, 0.64, 0.03, 0.6), Alignment(half, np.zeros(3), 0.53, 0.60, 0.03, 0.6)]
+    win.series_fits, win.series_picks = [two], [0]                      # as after a merge: scan 2 fits two ways round
+    win.update_series()
+    assert turns[0].isHidden() and not turns[1].isHidden()              # the first scan stays where it is
+    assert "way 1 of 2" in turns[1].toolTip()
+    runs = []
+    monkeypatch.setattr(win, "run_merge", lambda sessions=(): runs.append(list(win.series_picks)))
+    turns[1].click()
+    assert runs == [[1]] and win.series_path == str(tmp_path / "m.stl") and "way 2 of 2" in win.agent.text()
+    win.update_series()
+    assert "way 2 of 2" in turns[1].toolTip()
+    turns[1].click()                                                    # and round again to the first
+    assert runs == [[1], [0]]
+    one = [Alignment(np.eye(3), np.zeros(3), 0.81, 0.86, 0.03, 0.6), Alignment(half, np.zeros(3), 0.2, 0.3, 0.03, 0.6)]
+    win.series_fits, win.series_picks = [one], [0]                      # no other placement on offer: no arrow
+    win.update_series()
+    assert turns[1].isHidden()
+    monkeypatch.setattr(win, "building", lambda: True)                  # nothing is turned while something is built
+    win.series_fits = [two]
+    win.turn_lap(1)
+    assert runs == [[1], [0]] and "being built" in win.agent.text()

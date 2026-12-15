@@ -44,6 +44,51 @@ class Thumbs:
                         "font-weight:bold}QToolButton:hover{background:#c0392b;color:#ffffff}")
         return x
 
+    def turn_button(self, thumb):
+        """The arrow in the corner of a scan's thumbnail, shown when the scan can be placed more than one way: it
+        places the scan the next way and builds the mesh again."""
+        b = QtWidgets.QToolButton(thumb); b.setText("\u27f3"); b.setFixedSize(22, 22)
+        b.move(6, thumb.height() - 28)
+        b.setCursor(QtCore.Qt.PointingHandCursor)
+        b.setStyleSheet("QToolButton{border:none;border-radius:11px;background:rgba(20,20,24,200);color:#d8d8e0;"
+                        "font-weight:bold}QToolButton:hover{background:#2a6aa8;color:#ffffff}")
+        b.hide()
+        return b
+
+    def lap_ways(self):
+        """For each scan on show, (the way it is placed, how many ways are on offer): (0, 1) when there is no other,
+        as for the first scan, while scanning, and before the scans have been put together in this session."""
+        fits, n = self.series_fits, len(self.lap_views)
+        if not fits or self.source is not None or len(self.series) != n or len(fits) != n - 1:
+            return [(0, 1)] * n
+        from scandalous import pipeline as PL
+        picks = (list(self.series_picks) + [0] * n)[:n - 1]
+        return [(0, 1)] + [(p % w, w) for p, w in zip(picks, PL.ways(fits))]
+
+    def update_turn_buttons(self):
+        for i, (v, (pick, ways)) in enumerate(zip(self.lap_views, self.lap_ways())):
+            v["turn_btn"].setVisible(ways > 1)
+            v["turn_btn"].setToolTip(f"Scan {i + 1} is placed way {pick + 1} of {ways}. Click to place it the next way "
+                                     "and build the mesh again.")
+
+    def turn_lap(self, i):
+        """The arrow on a scan's thumbnail: the scan is placed the next way on offer and the mesh is built again."""
+        if self.building():
+            self.say("Something is being built: wait for it to finish, or cancel it, and then turn the scan."); return
+        pick, ways = self.lap_ways()[i]
+        if ways < 2:
+            return
+        from scandalous.files import scanfile as SF
+        picks = (list(self.series_picks) + [0] * len(self.series))[:len(self.series) - 1]
+        picks[i - 1] = (pick + 1) % ways
+        self.series_picks = picks
+        self.series_path = (self.series_path or (SF.stem(self.file_path) + ".stl" if self.file_path
+                                                 else self.next_base() + ".stl"))
+        self.banner("Building the model\u2026", "#555")
+        self.say(f"Scan {i + 1} is placed way {picks[i - 1] + 1} of {ways}: building the mesh again.")
+        self.run_merge()
+        self.update_bar()
+
     def miss_switch(self, thumb):
         """The switch in the corner of the model's thumbnail: on, the model is drawn in the colours of its miss
         against the scan; off, plain."""
@@ -112,7 +157,9 @@ class Thumbs:
         btn.clicked.connect(lambda _=False, b=btn: self.show_lap(self.lap_index(b)))        # by its place now: scans can go
         x = self.delete_button(btn, "this scan")
         x.clicked.connect(lambda _=False, b=btn: self.delete_lap(self.lap_index(b)))
-        self.lap_views.append({"G": G, "col": col, "btn": btn, "dots": dots, "del_btn": x})
+        t = self.turn_button(btn)
+        t.clicked.connect(lambda _=False, b=btn: self.turn_lap(self.lap_index(b)))
+        self.lap_views.append({"G": G, "col": col, "btn": btn, "dots": dots, "del_btn": x, "turn_btn": t})
         self.stack_thumbs()
 
     def clear_laps(self):
