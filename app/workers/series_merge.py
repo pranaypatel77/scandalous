@@ -24,8 +24,9 @@ class SeriesMergeWorker(Job):
     CANCELLED = (None, None, None)
     CANCEL_NOTE = "Cancelled: the scans were not put together. They are kept: Mesh + save STL… under the gear builds the model."
 
-    def __init__(self, parts, path, resolution, picks, cache, pairs=None, sessions=()):
+    def __init__(self, parts, path, resolution, picks, cache, pairs=None, sessions=(), level=0):
         super().__init__()
+        self.level = level   # the scan whose pose the result lies in (its place among the scans): 0, as the first lay
         self.parts, self.path, self.resolution, self.picks, self.cache = list(parts), path, resolution, picks, cache
         self.pairs = pairs   # optional list of pair-specs for align_from_pairs
         self.sessions = list(sessions)
@@ -54,7 +55,9 @@ class SeriesMergeWorker(Job):
             scan = self.parts[0]
             if len(self.parts) > 1:
                 self.step("align", len(self.parts) - 1)
-                result = PL.merge_scans(self.parts, picks=self.picks, cache=self.cache, pairs=self.pairs, log=self.tell)
+                pose = {"level": self.level} if self.level else {}     # only when asked: another merge may not take it
+                result = PL.merge_scans(self.parts, picks=self.picks, cache=self.cache, pairs=self.pairs, log=self.tell,
+                                        **pose)
                 scan, level = result["scan"], "level"
             self.check()
             np.savez_compressed(base + "_scan.npz", **scan)
@@ -75,7 +78,8 @@ class SeriesMergeWorker(Job):
             PL.write_stl(self.path, V, F); PL.write_ply_mesh(base + "_mesh.ply", V, F, self.vertex_colors)
             from scandalous.files import scanfile as SF
             self.scan_file = SF.save(base + SF.EXT, parts=self.parts, scan=scan, mesh=(V, F, self.vertex_colors),
-                                     placement=SF.placement(world, V), board=scan[level])
+                                     placement=SF.placement(world, V), board=scan[level],
+                                     info={"lies": int(result.get("lies", 0)) if result else 0})
             self.done.emit(V, F, result, f"Saved {len(F):,} triangles from {len(self.parts)} scan(s) to {self.path} "
                            f"({time.time() - t0:.0f} s)" + "".join(". Cleanup, " + c for c in self.cleanups
                                                                  if "Nothing to clean" not in c))

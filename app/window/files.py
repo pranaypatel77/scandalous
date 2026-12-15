@@ -128,6 +128,8 @@ class Files:
         self._level_view = True
         for part in doc["parts"]:                       # each scan's thumbnail, as after scanning them
             self.add_lap(*part_view(part))
+        lies = doc["manifest"].get("lies", 0)           # the scan whose pose the file's mesh lies in
+        self.series_level = lies if isinstance(lies, int) and 0 <= lies < n_scans else 0
         if doc["mesh"] is None:
             self._shown = None
             self.offer_cad_model(None, None)

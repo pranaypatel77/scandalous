@@ -157,7 +157,8 @@ class Series:
         if self._series_pair_spec is not None and n_extra > 0:
             pairs[-1] = self._series_pair_spec
         self.series_worker = SeriesMergeWorker(self.series, self.series_path, self.res_box.currentData(), self.series_picks,
-                                               self.series_cache, pairs=pairs, sessions=sessions)
+                                               self.series_cache, pairs=pairs, sessions=sessions,
+                                               level=0 if sessions else self.series_level)
         self.series_worker.log.connect(lambda m: self.statusBar().showMessage(m))
         self.series_worker.done.connect(self.on_series_merged)
         self.watch(self.series_worker)
@@ -180,6 +181,7 @@ class Series:
             self.series_fits, self.series_picks = None, []
         else:
             self.series_fits, self.series_picks = result["fits"], result["picks"]
+            self.series_level = result.get("lies", 0)
         self.cloud_chunks, self.cloud_n, self.cloud_centered = [], 0, False
         self.cloud_rows, self.support = [], None
         self.draw_cloud()

@@ -790,6 +790,20 @@ def _polish(parts, markers=None):
     return parts
 
 
+def _board_of(k, scans, used, all_fits, picks):
+    """Scan k's board in the frame of the merged result -> (point, normal), or None when that scan is not in the
+    result or lay on no board."""
+    if k not in used:
+        return None
+    b = np.asarray(scans[k].get("board", ()), float).ravel()
+    if b.size != 6:
+        return None
+    if k == 0:
+        return b
+    a = all_fits[k - 1][picks[k - 1] % len(all_fits[k - 1])]
+    return np.r_[b[:3] @ a.R.T + a.t, b[3:] @ a.R.T]
+
+
 def _apart(a, b):
     """Degrees between two placements."""
     return float(np.degrees(np.arccos(np.clip((np.trace(a.R.T @ b.R) - 1) / 2, -1.0, 1.0))))
@@ -801,7 +815,7 @@ def _in_doubt(fits):
             and _apart(fits[0], fits[1]) >= HALF_TURN)
 
 
-def _by_later_scan(scans, result, cache, n_rot, keep, log, pairs):
+def _by_later_scan(scans, result, cache, n_rot, keep, log, pairs, level=None):
     """A later scan as the witness for an earlier one. -> the result, merged again if an earlier scan was turned.
 
     Two scans of a part that looks alike from both ends (a tray with a cutout in one end wall), each taken from the
@@ -839,30 +853,32 @@ def _by_later_scan(scans, result, cache, n_rot, keep, log, pairs):
                     q = 0 if key[j] == i else key[j] + 1 if key[j] < i else key[j]
                     moved[key[:j] + (q,) + key[j + 1:]] = v
                 cache[later] = moved
-            return _merge(scans, [0] * len(fits), cache, n_rot, keep, log, pairs)
+            return _merge(scans, [0] * len(fits), cache, n_rot, keep, log, pairs, level)
     return result
 
 
-def merge_scans(scans, picks=None, cache=None, n_rot=N_ROTATIONS, keep=N_REFINED, log=lambda *_: None, pairs=None):
-    """Scans (dicts from HandheldSession.cleaned()) -> dict(scan, fits, picks, left_out): see _merge. The first time
+def merge_scans(scans, picks=None, cache=None, n_rot=N_ROTATIONS, keep=N_REFINED, log=lambda *_: None, pairs=None,
+                level=None):
+    """Scans (dicts from HandheldSession.cleaned()) -> dict(scan, fits, picks, left_out, lies): see _merge. The first time
     scans are merged (no fit picked by the user yet), a later scan that fits two ways round is used to check which
     way round the earlier ones go (_by_later_scan)."""
     cache = {} if cache is None else cache
-    result = _merge(scans, picks, cache, n_rot, keep, log, pairs)
+    result = _merge(scans, picks, cache, n_rot, keep, log, pairs, level)
     if not any(result["picks"]) and not cache.get("checked"):
         cache["checked"] = True
-        result = _by_later_scan(scans, result, cache, n_rot, keep, log, pairs)
+        result = _by_later_scan(scans, result, cache, n_rot, keep, log, pairs, level)
     return result
 
 
-def _merge(scans, picks=None, cache=None, n_rot=N_ROTATIONS, keep=N_REFINED, log=lambda *_: None, pairs=None):
+def _merge(scans, picks=None, cache=None, n_rot=N_ROTATIONS, keep=N_REFINED, log=lambda *_: None, pairs=None, level=None):
     """Scans (dicts from HandheldSession.cleaned()) -> dict(scan, fits, picks, left_out). The first scan stays where
     it is. A scan that fits none of the others (its fit scores below NO_FIT) is not in the merged scan: left_out
     lists such scans by their place in `scans`.
 
     picks[k] chooses the fit of scan k + 1 (default 0, the best). `cache` keeps the fits between calls, so trying
-    another fit only recomputes the scans after it. In the merged scan the board is already removed; `level` holds the
-    first scan's board plane for levelling the result. Scans that carry colours ("colors", "colored") keep them.
+    another fit only recomputes the scans after it. In the merged scan the board is already removed; its `level` holds
+    the board plane for levelling the result: the first scan's, or that of scan `level` (its place in `scans`) when
+    given and in the result, so the result lies as the part lay in that scan. "lies" says which it was. Scans that carry colours ("colors", "colored") keep them.
     pairs[k] is an optional dict {"fixed", "moving", "weights"} of picked point pairs for scan k + 1: the search is
     skipped for that scan and align_from_pairs + refine_pairs_icp are used instead."""
     if len(scans) < 2:
@@ -953,15 +969,17 @@ def _merge(scans, picks=None, cache=None, n_rot=N_ROTATIONS, keep=N_REFINED, log
         start = int(frames[-1].max()) + 1
     all_markers = [m for m in placed_markers if len(m)]
     merged_markers = np.vstack(all_markers).astype(np.float32) if all_markers else np.zeros((0, 3), np.float32)
+    lies = level if level is not None and _board_of(level, scans, used, all_fits, picks) is not None else 0
     scan = {"points": np.vstack([p[0] for p in placed]).astype(np.float32),
             "origins": np.vstack([p[1] for p in placed]).astype(np.float32),
             "frames": np.concatenate(frames).astype(np.int32), "board": np.zeros(0),
             "markers": merged_markers,
-            "level": np.asarray(scans[0]["board"], float)}
+            "level": _board_of(lies, scans, used, all_fits, picks) if lies else np.asarray(scans[0]["board"], float)}
     colours = _colours([scans[i] for i in used], [kept[i] for i in used])      # each scan's own colour pass, if it had one
     if colours is not None:
         scan["colors"], scan["colored"] = colours
-    return {"scan": scan, "fits": all_fits, "picks": picks, "left_out": [i for i in range(len(scans)) if i not in used]}
+    return {"scan": scan, "fits": all_fits, "picks": picks, "left_out": [i for i in range(len(scans)) if i not in used],
+            "lies": lies}
 
 
 def describe(result):

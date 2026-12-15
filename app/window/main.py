@@ -130,6 +130,7 @@ class Main(Fit, Scanning, Thumbs, Notes, Cloud, Model, Files, Series, Components
             self.res_box.addItem(f"Mesh resolution: {name}", value)
         self.series, self.series_dir, self.series_path, self.series_worker = [], None, None, None
         self.series_picks, self.series_cache, self.series_fits = [], {}, None
+        self.series_level = 0                           # the scan whose pose the result lies in: its place in the series
         self._series_pair_spec = None    # pair-spec from the last PointPickDialog (or None)
         self.series_info = QtWidgets.QLabel("Scan the object, add it, reposition it, then scan and add it again.")
         self.series_info.setWordWrap(True); self.series_info.setStyleSheet("color:#777;font-size:11px")

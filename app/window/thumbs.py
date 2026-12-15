@@ -55,6 +55,36 @@ class Thumbs:
         b.hide()
         return b
 
+    def lay_button(self, thumb):
+        """The mark in the lower right corner of a scan's thumbnail, shown when there are several scans: the result
+        lies as the part lay in the scan whose mark is lit; a click on another lays it that way and builds the mesh
+        again."""
+        b = QtWidgets.QToolButton(thumb); b.setText("\u2913"); b.setFixedSize(22, 22); b.setCheckable(True)
+        b.move(thumb.width() - 28, thumb.height() - 28)
+        b.setCursor(QtCore.Qt.PointingHandCursor)
+        b.setStyleSheet("QToolButton{border:none;border-radius:11px;background:rgba(20,20,24,200);color:#d8d8e0;"
+                        "font-weight:bold}QToolButton:hover{background:#2a6aa8;color:#ffffff}"
+                        "QToolButton:checked{background:#2a7a2a;color:#ffffff}")
+        b.hide()
+        return b
+
+    def lay_lap(self, i):
+        """The mark on a scan's thumbnail: the result is laid as the part lay in that scan, and built again. The
+        CAD model reads the part from above, so the scan in which its open side was up is the one to choose."""
+        self.update_turn_buttons()                      # the click toggled the mark: put it back to what is so
+        if i == self.series_level or len(self.series) != len(self.lap_views) or len(self.series) < 2:
+            return
+        if self.building():
+            self.say("Something is being built: wait for it to finish, or cancel it, and then choose how it lies."); return
+        from scandalous.files import scanfile as SF
+        self.series_level = i
+        self.series_path = (self.series_path or (SF.stem(self.file_path) + ".stl" if self.file_path
+                                                 else self.next_base() + ".stl"))
+        self.banner("Building the model\u2026", "#555")
+        self.say(f"The result will lie as the part lay in scan {i + 1}: building the mesh again.")
+        self.run_merge()
+        self.update_bar()
+
     def lap_ways(self):
         """For each scan on show, (the way it is placed, how many ways are on offer): (0, 1) when there is no other,
         as for the first scan, while scanning, and before the scans have been put together in this session."""
@@ -70,6 +100,12 @@ class Thumbs:
             v["turn_btn"].setVisible(ways > 1)
             v["turn_btn"].setToolTip(f"Scan {i + 1} is placed way {pick + 1} of {ways}. Click to place it the next way "
                                      "and build the mesh again.")
+        several = self.source is None and len(self.lap_views) >= 2 and len(self.series) == len(self.lap_views)
+        for i, v in enumerate(self.lap_views):
+            v["lay_btn"].setVisible(several)
+            v["lay_btn"].setChecked(several and i == self.series_level)
+            v["lay_btn"].setToolTip("The result lies as the part lay in this scan." if i == self.series_level else
+                                    "Lay the result as the part lay in this scan, and build the mesh again.")
 
     def turn_lap(self, i):
         """The arrow on a scan's thumbnail: the scan is placed the next way on offer and the mesh is built again."""
@@ -159,13 +195,16 @@ class Thumbs:
         x.clicked.connect(lambda _=False, b=btn: self.delete_lap(self.lap_index(b)))
         t = self.turn_button(btn)
         t.clicked.connect(lambda _=False, b=btn: self.turn_lap(self.lap_index(b)))
-        self.lap_views.append({"G": G, "col": col, "btn": btn, "dots": dots, "del_btn": x, "turn_btn": t})
+        lay = self.lay_button(btn)
+        lay.clicked.connect(lambda _=False, b=btn: self.lay_lap(self.lap_index(b)))
+        self.lap_views.append({"G": G, "col": col, "btn": btn, "dots": dots, "del_btn": x, "turn_btn": t, "lay_btn": lay})
         self.stack_thumbs()
 
     def clear_laps(self):
         for v in self.lap_views + list(self.results.values()):
             v["btn"].hide(); v["btn"].setParent(None); v["btn"].deleteLater()
         self.lap_views, self._lap_shown, self.results, self._result_shown = [], None, {}, None
+        self.series_level = 0
         self.lap_pips.setVisible(False)
 
     RESULTS = {"mesh": ("Mesh", (191, 199, 209), "The mesh made of the scans. Click to look at it."),
@@ -344,6 +383,7 @@ class Thumbs:
             self.series_path = (self.series_path or (SF.stem(self.file_path) + ".stl" if self.file_path
                                                      else self.next_base() + ".stl"))        # before the file is forgotten
             self.series.pop(i)
+            self.series_level = 0
             self.drop_lap_view(i)
             self.series_picks, self.series_cache, self.series_fits, self._series_pair_spec = [], {}, None, None
             self.forget_mesh(in_file=False)                 # the build writes the file again
