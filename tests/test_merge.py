@@ -666,3 +666,53 @@ def test_an_earlier_scan_stays_as_it_is_when_the_later_one_fits_no_better_the_ot
     result = merge_scans(scans)
     assert result["fits"][0][0].witness == 0 and np.allclose(result["fits"][0][0].R, np.eye(3))
     assert result["fits"][1][0].score == 0.486 and "turned half round" not in describe(result)[0]
+
+
+def _wall(rng, notch=None, n=60000, size=(60.0, 30.0)):
+    """A flat wall as scan points with normals; `notch` (x, radius) cuts a half-round opening into its top edge."""
+    P = np.c_[rng.uniform(0, size[0], n), rng.uniform(0, size[1], n), rng.normal(0, 0.03, n)]
+    if notch is not None:
+        P = P[np.hypot(P[:, 0] - notch[0], P[:, 1] - size[1]) > notch[1]]
+    return P, np.tile([0.0, 0.0, 1.0], (len(P), 1))
+
+
+def test_surface_laid_over_a_cutout_is_counted_and_surface_the_other_scan_did_not_reach_is_not():
+    from scandalous.geometry.merge import _fills
+    rng = np.random.default_rng(11)
+    whole, cut = _wall(rng), _wall(rng, notch=(20.0, 5.0))
+    over = _fills(*whole, *cut)                                 # the whole wall lies over the cut one's notch
+    assert over > 100
+    assert _fills(*cut, *whole) == 0                            # nothing of the cut wall lies in an opening of the whole one
+    half = tuple(a[cut[0][:, 0] < 30] for a in cut)             # a scan that saw only half the wall
+    assert abs(_fills(*whole, *half) - over) <= over * 0.1      # the half it did not reach is not an opening: only the notch counts
+    assert _fills(*whole, *tuple(a[whole[0][:, 0] < 30] for a in whole)) == 0
+    assert _fills(*cut, *cut) == 0
+
+
+def test_the_placement_that_fills_an_opening_gives_way_to_its_half_turn(monkeypatch):
+    """2026-12-15: the tray with a cutout in one end wall. Its second scan scored 0.81 the wrong way round and 0.32 the
+    right way; the wrong way put 394 points of wall into cutouts, the right way 8."""
+    from scandalous.geometry import merge as M
+    half = turn([0, 0, 1], 180)
+    def pair():
+        return [Alignment(np.eye(3), np.zeros(3), 0.81, 0.86, 0.03, 0.6), Alignment(half, np.zeros(3), 0.32, 0.45, 0.07, 0.6),
+                Alignment(turn([0, 0, 1], 90), np.zeros(3), 0.17, 0.31, 0.07, 0.6)]
+    counts = {0.81: (512, 267), 0.32: (20, 12)}
+    monkeypatch.setattr(M, "_openings", lambda moving, fixed, a: counts[a.score])
+    logs = []
+    fits = M._by_openings(pair(), None, None, logs.append)
+    assert fits[0].score == 0.32 and fits[0].by_openings and [a.score for a in fits[1:]] == [0.81, 0.17]
+    assert plausible(fits) == 2 and not is_ambiguous(fits) and "openings" in logs[0]
+    assert "the way round its openings line up" in describe({"fits": [fits], "picks": [0]})[0]
+    counts.update({0.81: (20, 12), 0.32: (512, 267)})           # the leading fit is the one the openings agree with
+    fits = M._by_openings(pair(), None, None)
+    assert fits[0].score == 0.81 and fits[0].by_openings
+    counts.update({0.81: (300, 40), 0.32: (290, 35)})           # no cutout tells them apart: as the shape ranks them
+    fits = M._by_openings(pair(), None, None)
+    assert fits[0].score == 0.81 and not any(a.by_openings for a in fits)
+    counts.update({0.81: (500, 10), 0.32: (20, 300)})           # each fills an opening the other does not: no saying
+    assert not any(a.by_openings for a in M._by_openings(pair(), None, None))
+    called = []
+    monkeypatch.setattr(M, "_openings", lambda *a: called.append(1) or (0, 0))
+    M._by_openings(pair()[:1] + pair()[2:], None, None)         # no half turn among the fits: nothing is measured
+    assert called == []
