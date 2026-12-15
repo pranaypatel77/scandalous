@@ -102,6 +102,24 @@ def test_step_solid_of_the_part():
         assert os.path.getsize(os.path.join(d, "p.step")) > 1000
 
 
+def test_the_surface_fitting_modeller_shows_its_solid_not_the_scans_mesh(tmp_path):
+    from PySide6 import QtWidgets
+    from scandalous.interfaces import modeller
+    from app.workers.cad_model import CadModelWorker
+    V, F = part_mesh()
+    m = modeller.modes()["surfaces"]
+    r = m.model({"V": V, "F": F, "points": V}, log=lambda *a: None)
+    assert r.V is not V and len(r.F) != len(F)                          # the solid's own triangles
+    assert np.allclose(np.ptp(r.V, axis=0), np.ptp(V, axis=0), atol=1.0)    # of the same part
+    # and the window's worker writes its STEP beside the scan, as it says it does
+    _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    got = []
+    w = CadModelWorker({"V": V, "F": F, "points": V}, str(tmp_path / "x"), modeller=m)
+    w.done.connect(lambda res, msg: got.append((res, msg)))
+    w.run()
+    assert got[0][0] is not None and os.path.getsize(tmp_path / "x_cad.step") > 1000 and (tmp_path / "x_cad.json").exists()
+
+
 def test_write_cad_artifacts_writes_step_json_and_stl(tmp_path):
     """One helper writes the part's .step, _cad.json and _cad.stl the way the app worker and cad_fit do."""
     import json

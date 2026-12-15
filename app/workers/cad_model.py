@@ -67,7 +67,7 @@ class CadModelWorker(Job):
             self.step("save")
             r = result.as_dict()
             # The description modeller writes its STEP and description.json beside the scan; the model log keeps
-            # every call to the agent. Neither applies to a modeller that is not the description one.
+            # every call to the agent.
             if self.modeller.id == "description":
                 from scandalous.cad.step import write_cad_artifacts
                 desc = {k: v for k, v in r["description"].items() if not k.startswith("_")}
@@ -75,8 +75,14 @@ class CadModelWorker(Job):
                                     step_suffix="_cad.step", json_suffix="_description.json",
                                     json_data={"description": desc, "measured": r["summary"].splitlines()},
                                     write_stl=False)
+            elif r.get("solid") is not None:                # any other modeller: its solid and its report
+                from scandalous.cad.step import write_cad_artifacts
+                solid = r["solid"].val() if hasattr(r["solid"], "val") else r["solid"]    # a cadquery workplane
+                write_cad_artifacts(self.base, getattr(solid, "wrapped", solid), r.get("report"), r["V"], r["F"],
+                                    step_suffix="_cad.step", write_stl=False)
             self.keep_log(record)
-            self.done.emit(r, f"CAD model saved to {self.base}_cad.step")
+            self.done.emit(r, f"CAD model saved to {self.base}_cad.step" if r.get("solid") is not None
+                           else "CAD model made (it has no solid to save)")
         except Cancelled:
             self.keep_log(record, "cancelled")
         except Exception as exc:

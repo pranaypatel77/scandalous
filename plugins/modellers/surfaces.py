@@ -29,6 +29,9 @@ class SurfaceModeller(Modeller):
         report["solid"] = check
 
         match = {"within2": check.get("explained", 0.0)}
+        import cadquery as cq
+        from scandalous.cad.describe.frame import mesh
+        SV, SF = mesh(cq.Shape.cast(solid))             # the solid as triangles: what the window draws as the model
 
         return Result(
             solid=solid,
@@ -36,7 +39,7 @@ class SurfaceModeller(Modeller):
             match=match,
             questions=[],
             revisable=False,
-            V=V, F=F,
+            V=SV, F=SF,
             points=P, frame=None,
             scan_seen=None,
             summary="surfaces: %d, explained %.0f%%" % (len(report["surfaces"]), 100 * match["within2"]),

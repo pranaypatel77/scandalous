@@ -59,18 +59,17 @@ class Files:
             self.statusBar().showMessage(f"Could not save the notes: {exc}", 8000)
 
     def keep_cad_in_file(self, result):
-        """The CAD model just made goes into the scan file: its description and the STEP.
-        Only the description modeller writes those files; a surface-fitting result has nothing to keep here."""
+        """The CAD model just made goes into the scan file: the STEP, and its description when the modeller
+        wrote one (surface fitting does not)."""
         if not self.file_path or not self._cad_base:
-            return
-        if result.get("description") is None:
             return
         import json
         from scandalous.files import scanfile as SF
         cad = {}
         try:
-            with open(self._cad_base + "_description.json") as f:
-                cad["description"] = json.load(f)
+            if result.get("description") is not None:
+                with open(self._cad_base + "_description.json") as f:
+                    cad["description"] = json.load(f)
             with open(self._cad_base + "_cad.step", "rb") as f:
                 cad["step"] = f.read()
             SF.update(self.file_path, cad=cad)
