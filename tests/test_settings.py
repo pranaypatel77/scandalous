@@ -290,7 +290,8 @@ def test_opening_and_saving_make_no_request_and_test_makes_exactly_one(qapp, hxm
     answered(dlg)
     assert len(p.sent) == 1 and p.sent[0]["content"] == "Say ok."   # the Test button: exactly one request
     assert "The model answered: ok" in dlg._test_status.text()
-    assert os.environ.get("FAKE_API_KEY") is None              # the typed key is not left in the environment
+    assert os.environ.get("FAKE_API_KEY") == "sk-fake-1234567890"   # the saved key stays in force after the test
+    monkeypatch.delenv("FAKE_API_KEY")
     dlg.close()
 
 
@@ -320,6 +321,51 @@ def test_the_test_button_sends_the_typed_key_to_the_provider(qapp, hxmod, monkey
     w.run()
     assert seen["key"] == "sk-fake-1234567890"                 # the request ran with the typed key
     assert os.environ.get("FAKE_API_KEY") is None              # and it is gone again afterwards
+
+
+def test_the_test_button_builds_the_provider_after_the_typed_key_is_in_place(hxmod, monkeypatch):
+    # a provider reads its key when it is built: the one made when the window opened holds the key of that moment
+    monkeypatch.setenv("FAKE_API_KEY", "sk-old-0000000000")
+    built = []
+
+    class KeyAtBuild(FakeProvider):
+        def __init__(self, *answers):
+            super().__init__(*(answers or ("ok",)))
+            built.append(os.environ.get("FAKE_API_KEY"))
+
+    p = KeyAtBuild("ok")
+    w = hxmod.TestProviderWorker(p, "sk-new-1234567890")
+    got = []
+    w.done.connect(got.append)
+    w.run()
+    assert got == ["ok"] and built == ["sk-old-0000000000", "sk-new-1234567890"]
+    assert p.sent == []                                         # the request went to the new one
+    assert os.environ.get("FAKE_API_KEY") == "sk-old-0000000000"    # the key in force before is back
+
+
+def test_a_saved_key_is_the_one_requests_use_at_once_and_at_the_next_start(qapp, hxmod, tmp_path, monkeypatch):
+    cfg = str(tmp_path / "cfg")
+    monkeypatch.setattr(S, "CONFIG_DIR", cfg)
+    monkeypatch.delenv("FAKE_API_KEY", raising=False)
+    p = FakeProvider("ok")
+    dlg = hxmod.SettingsDialog(providers=[p], provider_factory=lambda: p, config_dir=cfg)
+    page = dlg._tabs.currentWidget()
+    page.findChildren(QtWidgets.QLineEdit)[0].setText("sk-fake-1234567890")
+    dlg._save()
+    assert os.environ.get("FAKE_API_KEY") == "sk-fake-1234567890"   # where a provider reads it
+    assert S.describe_key("fake", config_dir=cfg)[0] == "a key is set, …ends with 7890"    # not "from the environment"
+    # a newer saved key replaces the one the app put there
+    S.save_key("fake", "sk-fake-2222222222", cfg)
+    assert S.use_saved_key("fake", config_dir=cfg) and os.environ["FAKE_API_KEY"] == "sk-fake-2222222222"
+    monkeypatch.delenv("FAKE_API_KEY")
+    # a variable the user set wins and is left alone
+    env = {"FAKE_API_KEY": "sk-env-3333333333"}
+    assert S.use_saved_key("fake", env, cfg) and env["FAKE_API_KEY"] == "sk-env-3333333333"
+    # at the next start the key saved in Settings is loaded, ahead of the older hand-made file
+    from scandalous import keys
+    S.save_key("anthropic", "sk-ant-saved-12345", cfg)
+    env = {}
+    assert keys.load_api_key(env=env) == "" and env["ANTHROPIC_API_KEY"] == "sk-ant-saved-12345"
 
 
 # ---------------------------------------------------------------------------
