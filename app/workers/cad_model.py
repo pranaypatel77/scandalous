@@ -101,6 +101,9 @@ def cad_report(r, notes=None):
         g = r.get("grade") or r.get("match", {})
         lines = [r.get("summary", ""), "",
                  "%.0f%% of the scan is within 0.3 mm of this model." % (100 * g.get("within2", 0.0))]
+        if not r.get("revisable", True):
+            lines += ["", "This modeller writes no description and cannot be corrected in words. For a described model "
+                          "you can correct, choose 'By description (agent)' as the modeller and press Model again."]
         if notes:
             whole = [n for n in notes if n.at is None]
             mine = [n for n in whole if n.said()]

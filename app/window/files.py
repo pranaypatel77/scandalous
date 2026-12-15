@@ -99,10 +99,10 @@ class Files:
             if whole:
                 path = whole
         self.statusBar().showMessage(f"Opening {os.path.basename(path)}…")
-        QtWidgets.QApplication.processEvents()
+        from app.workers.job import off_window_thread
         try:
             loose = not SF.is_scan_file(path)
-            doc = SF.from_loose(path) if loose else SF.load(path)
+            doc = off_window_thread(lambda: SF.from_loose(path) if loose else SF.load(path))    # seconds, for a big scan
         except (OSError, ValueError, KeyError) as exc:
             self.statusBar().showMessage(f"Could not open {os.path.basename(path)}: {exc}", 10000)
             self.say(f"Could not open {os.path.basename(path)}: {exc}")

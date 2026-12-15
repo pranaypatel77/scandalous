@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The 3D view and the tinted mesh item."""
 
+import numpy as np
 from PySide6 import QtCore
 import pyqtgraph.opengl as gl
 
@@ -76,11 +77,34 @@ class ScanView(gl.GLViewWidget):
             super().mouseMoveEvent(ev)
 
 
+def vertex_normals(V, F):
+    """A unit normal per vertex: its triangles' normals summed (so weighted by area) and scaled to length 1, zero for
+    a vertex in no triangle. What pyqtgraph's MeshData.vertexNormals gives, without its loop over the vertices in
+    Python, which takes seconds on a scan's mesh and runs on the window's thread at the first draw."""
+    V, F = np.asarray(V, np.float32), np.asarray(F)
+    fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]).astype(np.float64)
+    N = np.zeros((len(V), 3))
+    for corner in range(3):
+        for axis in range(3):
+            N[:, axis] += np.bincount(F[:, corner], fn[:, axis], len(V))
+    length = np.linalg.norm(N, axis=1, keepdims=True)
+    return np.where(length > 0, N / np.maximum(length, 1e-30), 0.0).astype(np.float32)
+
+
 class TintMesh(gl.GLMeshItem):
     """A mesh whose vertex colours can be changed while it is on show: `recolour` sends the colours alone to the
     graphics card at the next draw. Setting the mesh data again would send its vertices, normals and triangles too,
     at every move of a brush."""
     _pending = None
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        md = self.opts.get("meshdata")
+        try:                                    # the normals pyqtgraph would work out at the first draw, made quickly
+            if self.opts.get("smooth") and md is not None and md._vertexNormals is None and not md.hasFaceIndexedData():
+                md._vertexNormals = vertex_normals(md.vertexes(), md.faces())
+        except Exception:                       # another pyqtgraph: it works them out itself, slower but right
+            pass
 
     def recolour(self, colours):
         """colours: (vertices, 4) uint8."""

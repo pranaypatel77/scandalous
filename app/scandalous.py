@@ -41,7 +41,7 @@ import cv2  # noqa: E402,F401
 from app.bridge_server import _kind_of, BridgeServer  # noqa: E402,F401
 from app.consts import HANDHELD_REPLAY_DEFAULT, IMAGE_HZ, LASER_REPLAY_DEFAULT, LIVE_GAP, REPLAY_DEFAULT  # noqa: E402,F401
 from app.dialogs.cleanup import ClaudeCleanupDialog, DROPPED  # noqa: E402,F401
-from app.stall import STALL_BEAT_MS, STALL_LIMIT, STALL_LOG_MOST, StallWatch, watch_window, where  # noqa: E402,F401
+from app.stall import STALL_BEAT_MS, STALL_LIMIT, STALL_LOG_MOST, WAITING, StallWatch, others, watch_window, where  # noqa: E402,F401
 from app.dialogs.pick import _PICK_COLORS, PickView, PointPickDialog  # noqa: E402,F401
 from app.dialogs.settings import (  # noqa: E402,F401
     apply_components, ComponentsPage, model_key_in_force, provider_page, SettingsDialog, TestProviderWorker)
@@ -54,7 +54,7 @@ from app.widgets.file_card import FileCard, line_icon  # noqa: E402,F401
 from app.widgets.section import Section, caption  # noqa: E402,F401
 from app.widgets.image import ImageView, to_qimage  # noqa: E402,F401
 from app.widgets.notes import Balloon, Leaders, NoteCard  # noqa: E402,F401
-from app.widgets.scan_view import ScanView, TintMesh  # noqa: E402,F401
+from app.widgets.scan_view import ScanView, TintMesh, vertex_normals  # noqa: E402,F401
 from app.window.cloud import Cloud  # noqa: E402,F401
 from app.window.components import Components  # noqa: E402,F401
 from app.window.files import Files  # noqa: E402,F401
@@ -69,7 +69,7 @@ from app.window.thumbs import Thumbs  # noqa: E402,F401
 from app.workers.cad_export import CadExportWorker  # noqa: E402,F401
 from app.workers.cad_model import _count_surfaces, cad_report, CadModelWorker  # noqa: E402,F401
 from app.workers.cleanup import ClaudeCleanupWorker  # noqa: E402,F401
-from app.workers.job import Cancelled, gpu_for_job, gpu_warning, Job, MESH_STEPS  # noqa: E402,F401
+from app.workers.job import Cancelled, gpu_for_job, gpu_warning, Job, MESH_STEPS, off_window_thread  # noqa: E402,F401
 from app.workers.mesh import MeshWorker  # noqa: E402,F401
 from app.workers.series_add import colour_scan, levelled_scan, SeriesAddWorker  # noqa: E402,F401
 from app.workers.series_merge import SeriesMergeWorker  # noqa: E402,F401
