@@ -617,3 +617,52 @@ def test_a_scan_that_fits_none_of_the_others_is_left_out_and_the_user_is_told(mo
     lines = describe(result)
     assert "left out" in lines[0] and "Pick Matching Points" in lines[0] and "left out" not in lines[1]
     assert any("scan 2 fits none of the others" in m for m in logs)
+
+
+def _three_scans_with_fits(monkeypatch, third_after_turning):
+    """Three scans merged with stand-in fits: scan 2 has a best fit and the same half a turn round; scan 3 fits the
+    first pair two ways round equally, and `third_after_turning` is how it fits once scan 2 is turned."""
+    from scandalous.geometry import merge as M
+    rng = np.random.default_rng(10)
+    P, N = die(rng, n=30000)
+    scans = [from_above(P, N, rng) for _ in range(3)]
+    half = turn([0, 0, 1], 180)
+    second = [Alignment(np.eye(3), np.zeros(3), 0.81, 0.86, 0.03, 0.6), Alignment(half, np.zeros(3), 0.32, 0.45, 0.07, 0.6)]
+    third = [Alignment(np.eye(3), np.zeros(3), 0.486, 0.54, 0.03, 0.6), Alignment(half, np.zeros(3), 0.480, 0.53, 0.03, 0.6)]
+    after = [Alignment(np.eye(3), np.zeros(3), third_after_turning, 0.64, 0.04, 0.6),
+             Alignment(half, np.zeros(3), third_after_turning - 0.03, 0.60, 0.04, 0.6)]
+    fits = iter([second, third, after])
+    monkeypatch.setattr(M, "_align", lambda *a: next(fits))             # a fourth search would fail the test
+    monkeypatch.setattr(M, "turned_over", lambda *a: [])
+    monkeypatch.setattr(M, "_by_detail", lambda fits, *a: fits)
+    monkeypatch.setattr(M, "_polish", lambda placed, markers=None: placed)
+    return scans, half
+
+
+def test_a_later_scan_that_fits_two_ways_round_turns_an_earlier_one_half_round(monkeypatch):
+    """2026-12-15: a tray with a cutout in one end wall, scanned twice from the same side with the tray turned half
+    round in between. Each scan saw the same half of the inside, so the second lay best on the first the wrong way
+    round and its end wall closed the cutout; the third scan then fitted the pair equally well both ways."""
+    scans, half = _three_scans_with_fits(monkeypatch, 0.561)
+    logs, cache = [], {}
+    result = merge_scans(scans, cache=cache, log=logs.append)
+    lead = result["fits"][0][0]
+    assert lead.witness == 3 and np.allclose(lead.R, half) and result["picks"] == [0, 0]
+    assert result["fits"][1][0].score == 0.561                         # scan 3 as it fits the turned pair
+    assert any("scan 2 is turned half round" in m for m in logs)
+    lines = describe(result)
+    assert "turned half round because scan 3 fits it better so" in lines[0] and "fit 1 of 2" in lines[0]
+    assert "fit 1 of 2" in lines[1]                                    # which way round scan 3 goes is still on offer
+    # the way it was is still on offer, and going back to it searches nothing again
+    assert plausible(result["fits"][0]) == 2 and next_picks(result["fits"], [0, 0]) == [0, 1]
+    back = merge_scans(scans, picks=[1, 0], cache=cache)
+    assert np.allclose(back["fits"][0][1].R, np.eye(3)) and back["fits"][1][0].score == 0.486
+    again = merge_scans(scans, picks=[0, 0], cache=cache)              # and the check is made once, not at every merge
+    assert again["fits"][0][0].witness == 3
+
+
+def test_an_earlier_scan_stays_as_it_is_when_the_later_one_fits_no_better_the_other_way(monkeypatch):
+    scans, half = _three_scans_with_fits(monkeypatch, 0.50)
+    result = merge_scans(scans)
+    assert result["fits"][0][0].witness == 0 and np.allclose(result["fits"][0][0].R, np.eye(3))
+    assert result["fits"][1][0].score == 0.486 and "turned half round" not in describe(result)[0]
