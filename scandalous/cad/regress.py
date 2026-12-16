@@ -53,7 +53,10 @@ def replay(path):
         if doc.get("placement") is not None:
             scan = SF.placed(scan, doc.get("board"), doc["placement"])
         plane = next((scan[k] for k in ("board", "level") if np.size(scan.get(k, ())) == 6), ())    # in place: its level
-        P, frame = D.to_board(scan["points"], plane)
+        scan = dict(scan, board=plane)
+        if doc.get("mesh") is not None:                                       # as the app hands it to the modeller
+            scan["V"] = doc["mesh"][0]
+        P, frame, _ = D.model_frame(scan)
         body = D.fit_body(P)
         cands = D.candidates(P, body)
         places = _places(cands)

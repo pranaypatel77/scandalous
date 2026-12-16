@@ -466,3 +466,87 @@ def test_with_scans_and_no_mesh_the_button_in_stops_place_is_mesh_and_builds_it(
     win.drop_result("mesh"); win.update_bar()
     assert win.stop_btn.isHidden()
     win._job = None
+
+
+def test_a_scan_that_can_be_placed_more_than_one_way_is_turned_from_its_thumbnail(win, hxmod, tmp_path, monkeypatch):
+    from scandalous.geometry.merge import Alignment
+    w, (L, F, result, msg) = built(hxmod, monkeypatch, str(tmp_path / "m.stl"))
+    assert win.open_file(w.scan_file) is True
+    turns = [v["turn_btn"] for v in win.lap_views]
+    assert len(turns) == 2 and all(t.isHidden() for t in turns)        # the scans have not been put together here yet
+    half = np.diag([-1.0, -1.0, 1.0])
+    two = [Alignment(np.eye(3), np.zeros(3), 0.56, 0.64, 0.03, 0.6), Alignment(half, np.zeros(3), 0.53, 0.60, 0.03, 0.6)]
+    win.series_fits, win.series_picks = [two], [0]                      # as after a merge: scan 2 fits two ways round
+    win.update_series()
+    assert turns[0].isHidden() and not turns[1].isHidden()              # the first scan stays where it is
+    assert "way 1 of 2" in turns[1].toolTip()
+    runs = []
+    monkeypatch.setattr(win, "run_merge", lambda sessions=(): runs.append(list(win.series_picks)))
+    turns[1].click()
+    assert runs == [[1]] and win.series_path == str(tmp_path / "m.stl") and "way 2 of 2" in win.agent.text()
+    win.update_series()
+    assert "way 2 of 2" in turns[1].toolTip()
+    turns[1].click()                                                    # and round again to the first
+    assert runs == [[1], [0]]
+    one = [Alignment(np.eye(3), np.zeros(3), 0.81, 0.86, 0.03, 0.6), Alignment(half, np.zeros(3), 0.2, 0.3, 0.03, 0.6)]
+    win.series_fits, win.series_picks = [one], [0]                      # no other placement on offer: no arrow
+    win.update_series()
+    assert turns[1].isHidden()
+    monkeypatch.setattr(win, "building", lambda: True)                  # nothing is turned while something is built
+    win.series_fits = [two]
+    win.turn_lap(1)
+    assert runs == [[1], [0]] and "being built" in win.agent.text()
+
+
+def test_how_the_result_lies_is_chosen_on_a_scans_thumbnail(win, hxmod, tmp_path, monkeypatch):
+    w, (L, F, result, msg) = built(hxmod, monkeypatch, str(tmp_path / "m.stl"))
+    assert win.open_file(w.scan_file) is True
+    lays = [v["lay_btn"] for v in win.lap_views]
+    win.update_series()
+    assert not any(b.isHidden() for b in lays) and [b.isChecked() for b in lays] == [True, False]   # as the first scan lay
+    made = []
+
+    class Worker:                                               # stands in for the merge: remembers what it was asked
+        def __init__(self, parts, path, resolution, picks, cache, pairs=None, sessions=(), level=0):
+            made.append(level)
+            self.log = self.done = self.progress = self.finished = mock.Mock()
+
+        def start(self):
+            pass
+
+        def isRunning(self):
+            return False
+
+    import app.window.series as series_part
+    monkeypatch.setattr(series_part, "SeriesMergeWorker", Worker)
+    lays[1].click()
+    assert made == [1] and win.series_level == 1 and "as the part lay in scan 2" in win.agent.text()
+    win.update_series()
+    assert [b.isChecked() for b in lays] == [False, True] and "lies as the part lay in this scan" in lays[1].toolTip()
+    lays[1].click()                                             # the one in use: nothing is built, and it stays lit
+    assert made == [1] and lays[1].isChecked()
+    monkeypatch.setattr(win, "building", lambda: True)
+    lays[0].click()                                             # nothing changes while something is being built
+    assert made == [1] and win.series_level == 1 and not lays[0].isChecked() and "being built" in win.agent.text()
+
+
+def test_the_merge_lays_the_result_as_the_chosen_scan_lay(monkeypatch):
+    from scandalous.geometry import merge as M
+    from scandalous.geometry.merge import Alignment
+    rng = np.random.default_rng(3)
+    def scan(board):
+        P = rng.uniform(-20, 20, (4000, 3)) + [0, 0, 60]
+        return {"points": P.astype(np.float32), "origins": (P + [0, 0, 300]).astype(np.float32),
+                "frames": np.zeros(len(P), np.int32), "board": np.asarray(board, float), "markers": np.zeros((0, 3), np.float32)}
+    scans = [scan([0, 0, 0, 0, 0, 1.0]), scan([0, 0, 0, 0, 1.0, 0])]
+    quarter = np.array([[0, -1.0, 0], [1.0, 0, 0], [0, 0, 1.0]])                # scan 2 is placed a quarter turn about z
+    monkeypatch.setattr(M, "_align", lambda *a: [Alignment(quarter, np.array([5.0, 0, 0]), 0.9, 0.95, 0.0, 0.1)])
+    monkeypatch.setattr(M, "turned_over", lambda *a: [])
+    monkeypatch.setattr(M, "_by_detail", lambda fits, *a: fits)
+    monkeypatch.setattr(M, "_polish", lambda placed, markers=None: placed)
+    monkeypatch.setattr(M, "object_mask", lambda s, *a, **k: np.ones(len(s["points"]), bool))
+    first = M.merge_scans(scans)
+    assert first["lies"] == 0 and np.allclose(first["scan"]["level"], [0, 0, 0, 0, 0, 1])
+    second = M.merge_scans(scans, level=1)
+    assert second["lies"] == 1 and np.allclose(second["scan"]["level"], [5, 0, 0, -1, 0, 0])     # its board, as placed
+    assert M.merge_scans(scans, level=7)["lies"] == 0                                           # no such scan: as the first lay

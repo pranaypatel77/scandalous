@@ -16,7 +16,8 @@ from scandalous.cad.describe.candidates import (
 from scandalous.cad.describe.features import FORMS, Kind, REGISTRY, forms_of, kind, kinds, profile_runs, register
 from scandalous.cad.describe.fit import fit_description
 from scandalous.cad.describe.frame import (
-    edge_profile, fit_circle, fit_rrect, from_board, mesh, robust_plane, sdf_rrect, to_board)
+    edge_profile, fit_circle, fit_rrect, from_board, mesh, model_frame, on_mesh, robust_plane, sdf_rrect,
+    to_board)
 from scandalous.cad.describe.report import summary
 from scandalous.cad.describe.solid import (
     MISS_FULL, MISS_IN, MISS_OK, MISS_OUT, MISS_TOL, MISS_UNSEEN, build, grade, miss_colours, miss_images,
@@ -28,7 +29,7 @@ __all__ = [
     "MISS_TOL", "MISS_FULL", "MISS_OUT", "MISS_IN", "MISS_OK", "MISS_UNSEEN",
     "REGISTRY", "Kind", "kind", "kinds", "forms_of", "register",
     "fit_body", "candidates", "fit_description", "build", "grade", "summary",
-    "to_board", "from_board", "mesh", "edge_profile", "profile_runs",
+    "to_board", "from_board", "model_frame", "on_mesh", "mesh", "edge_profile", "profile_runs",
     "face_images", "colour_images", "candidate_at", "candidate_in", "painted_cells", "region_reading",
     "note_image", "projections", "picture",
     "surface_samples", "miss_colours", "miss_images",

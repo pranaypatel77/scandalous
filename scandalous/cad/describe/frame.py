@@ -24,6 +24,30 @@ def to_board(points, board):
     return (P - c) @ B, (c, B)
 
 
+STRAY_REACH = 1.0         # mm from the mesh: a scan point further off is a stray, not the part
+
+
+def on_mesh(points, V, reach=STRAY_REACH):
+    """Which scan points lie on the mesh made of the scan (within `reach` of a vertex) -> a mask. The mesher leaves out
+    the thin streaks a scan carries; a few of them are enough to make the part's box half as thick again."""
+    from scipy.spatial import cKDTree
+    return np.isfinite(cKDTree(np.asarray(V, float)).query(np.asarray(points, float), distance_upper_bound=reach)[0])
+
+
+def model_frame(scan):
+    """A scan as the modeller measures it -> (P, frame, kept): its points in the board frame, the frame for
+    from_board, and which of the scan's points those are. Points off the mesh are left out when the scan comes with
+    its mesh ("V")."""
+    points = np.asarray(scan["points"], float)
+    kept = np.ones(len(points), bool)
+    if scan.get("V") is not None and len(scan["V"]):
+        kept = on_mesh(points, scan["V"])
+        if kept.mean() < 0.5:                                                  # not the mesh of this scan: leave it be
+            kept[:] = True
+    P, frame = to_board(points[kept], scan.get("board", ()))
+    return P, frame, kept
+
+
 def from_board(X, frame):
     """Points in the board frame -> back in the scan's own frame."""
     c, B = frame

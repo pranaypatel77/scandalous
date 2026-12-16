@@ -15,11 +15,12 @@ class DescriptionModeller(Modeller):
 
     def model(self, scan, notes=(), previous=None, words=None, log=print, record=None):
         if previous is None:
-            P, frame = D.to_board(scan["points"], scan.get("board", ()))
+            P, frame, kept = D.model_frame(scan)
             log("Looking at the scan and describing it…")
             colours = None
-            if "colors" in scan and len(scan["colors"]) == len(P):
-                colours = (scan["colors"], scan.get("colored"))
+            if "colors" in scan and len(scan["colors"]) == len(kept):
+                seen = scan.get("colored")
+                colours = (scan["colors"][kept], seen[kept] if seen is not None else None)
             # the notes go to the agent as words and as pictures of the painted regions
             def hint(body, cands):
                 text, pictures = N.brief(list(notes), body, cands, frame, everything=True)
