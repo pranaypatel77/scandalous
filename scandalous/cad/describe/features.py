@@ -341,7 +341,17 @@ class Boss(Kind):
         g = _ground(f, c, cands)
         if form == "plate":
             from scandalous.cad.describe import plate
-            it = plate.measure(body, f, c, notes, g)
+            try:
+                it = plate.measure(body, f, c, notes, g)
+                p = it["plate"]                         # a thin wall among other walls reads as a plate that is not
+                if p["thickness"] * p["length"] < 0.3 * c.area:     # there: thinner than what was seen from above,
+                    raise ValueError("the plate found is thinner than what stands there")
+                if np.isfinite(c.depth) and it["height"] > 1.5 * c.depth + 2.0:    # or as tall as its neighbours
+                    raise ValueError("the plate found is taller than what stands there")
+            except ValueError as why:                   # a wall seen from one side, or one that turns a corner: its
+                form = "prism"                          # outline from above, raised to its height, says it instead
+                it = _boss(body, f, c, form, d.get("outline", "rounded_rectangle"), notes, g, d.get("top_edge"))
+                notes.append("measured as a block of its outline, not as a plate: %s" % why)
         else:
             it = _boss(body, f, c, form, d.get("outline", "rounded_rectangle"), notes, g, d.get("top_edge"))
         if form == "turned":
