@@ -65,12 +65,10 @@ def test_a_plates_chamfered_edges_are_measured_and_built():
     assert solid.isValid() and g["within2"] > 0.90 and g["far"] < 0.01
 
 
-def test_something_that_is_no_plate_is_refused_as_one():
+def test_something_that_is_no_plate_is_not_modelled_as_one():
     base = cq.Workplane("XY").box(120, 50, 10).translate((0, 0, 5))
     cone = cq.Workplane("XY").add(cq.Solid.makeCone(15, 2, 30, pnt=cq.Vector(0, 0, 10), dir=cq.Vector(0, 0, 1)))
-    try:
-        model(base.union(cone), "plate")
-    except ValueError as exc:
-        assert "plate" in str(exc)
-    else:
-        raise AssertionError("a cone was taken for a plate")
+    fit, solid, g = model(base.union(cone), "plate")                    # it was refused, and the whole model with it
+    it = fit["features"][0]["items"][0]
+    assert it["form"] == "prism" and "plate" not in it and solid.isValid()
+    assert any("not as a plate" in n for n in it["notes"])

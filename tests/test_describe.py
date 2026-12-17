@@ -195,6 +195,48 @@ def test_the_body_is_the_plate_and_what_stands_on_it_is_measured_by_its_form():
     assert solid.isValid() and g["within2"] > 0.98 and fit["unexplained"] == []
 
 
+def test_a_wall_that_is_no_plate_is_a_block_and_a_place_that_cannot_be_measured_is_left_out(monkeypatch):
+    from scandalous.cad.describe import features as FT
+    from scandalous.cad.describe import plate
+    P, _ = cloud(standing(), turn=0.0, move=(0.0, 0.0))
+    body = D.fit_body(P)
+    cands = D.candidates(P, body)
+    at = lambda x, y: min((c for c in cands if c.sort == "out"), key=lambda c: np.hypot(sum(c.a) / 2 - x, sum(c.b) / 2 - y)).id
+    post, cone = at(32, -15), at(-30, 15)
+    desc = {"object": "test plate", "body": {"shape": "box", "edges": {"kind": "sharp", "where": "top"}},
+            "features": [{"name": "wall", "kind": "boss", "form": "plate", "candidates": [post]},
+                         {"name": "cone", "kind": "boss", "form": "cone", "candidates": [cone]}]}
+
+    def no_plate(*a):
+        raise ValueError("its two sides are not flat and parallel: not a plate")
+    monkeypatch.setattr(plate, "measure", no_plate)
+    fit = D.fit_description(desc, P, body, cands)                           # it was: the whole model failed
+    wall = fit["features"][0]["items"][0]
+    assert wall["form"] == "prism" and abs(wall["height"] - 12) < 0.1 and any("not as a plate" in n for n in wall["notes"])
+    assert D.build(fit).isValid()
+
+    thin = lambda *a: {"c": [0.0, 0.0], "height": 12.0, "miss": 0.0, "plate": {"thickness": 0.09, "length": 12.0}}
+    monkeypatch.setattr(plate, "measure", thin)                             # a plate far thinner than what stands there
+    wall = D.fit_description(desc, P, body, cands)["features"][0]["items"][0]
+    assert wall["form"] == "prism" and any("thinner than what stands there" in n for n in wall["notes"])
+    tall = lambda *a: {"c": [0.0, 0.0], "height": 40.0, "miss": 0.0, "plate": {"thickness": 12.0, "length": 12.0}}
+    monkeypatch.setattr(plate, "measure", tall)                             # or one as tall as something beside it
+    wall = D.fit_description(desc, P, body, cands)["features"][0]["items"][0]
+    assert wall["form"] == "prism" and any("taller than what stands there" in n for n in wall["notes"])
+
+    real = FT._boss
+    def boss(body, f, c, form, *a):
+        if c.id == post:
+            raise ValueError("too little of it was scanned")
+        return real(body, f, c, form, *a)
+    monkeypatch.setattr(plate, "measure", no_plate)
+    monkeypatch.setattr(FT, "_boss", boss)
+    fit = D.fit_description(desc, P, body, cands)                           # nothing fits it: left out, the rest is built
+    assert fit["features"][0]["items"] == [] and len(fit["features"][1]["items"]) == 1
+    assert any("wall at candidate %d is left out" % post in n for n in fit["body"]["noise"])
+    assert post in [c["id"] for c in fit["unexplained"]] and D.build(fit).isValid()
+
+
 def test_an_unknown_form_is_refused():
     P, _ = cloud(slab().union(cq.Workplane("XY").rect(6, 6).extrude(13.5)), turn=0.0, move=(0.0, 0.0))
     body = D.fit_body(P)

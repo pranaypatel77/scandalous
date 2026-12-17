@@ -60,7 +60,14 @@ def fit_description(desc, P, body, cands):
         items = []
         for c in picked:
             f, notes = body.faces[c.face], []
-            items.append(k.measure(body, f, c, d, notes, cands))
+            try:
+                items.append(k.measure(body, f, c, d, notes, cands))
+            except ValueError as why:                   # one place that cannot be measured is left out and said so:
+                if str(why).startswith("unknown"):      # (a description that names what does not exist is refused)
+                    raise
+                noise.append("%s at candidate %d is left out, it could not be measured: %s" % (   # the rest is still built
+                    d.get("name", d["kind"]), c.id, why))
+                continue
             used.add(c.id)
         feat = {"name": d.get("name", d["kind"]), "kind": d["kind"], "items": items}
         if k.post and items:
