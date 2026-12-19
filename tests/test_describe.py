@@ -237,6 +237,38 @@ def test_a_wall_that_is_no_plate_is_a_block_and_a_place_that_cannot_be_measured_
     assert post in [c["id"] for c in fit["unexplained"]] and D.build(fit).isValid()
 
 
+def test_a_block_standing_in_for_a_wall_is_cut_back_to_what_was_seen_of_it():
+    from types import SimpleNamespace
+    from scandalous.cad.describe import features as FT
+    c = SimpleNamespace(a=(-30.0, 5.0), b=(25.0, 27.0))                     # a strip of wall seen from above
+    o = {"shape": "rounded_rectangle", "c": [-10.0, 26.0], "turn": 0.4, "w": 97.0, "h": 2.0, "r": 0.5}
+    notes = []
+    FT._within_seen(o, c, notes)                                            # its length across the unseen end, a guess
+    assert abs(o["w"] - 37.0) < 1e-6 and abs(o["c"][0] + 12.5) < 1e-6 and o["h"] == 2.0 and notes
+    o = {"shape": "rounded_rectangle", "c": [0.0, 1.0], "turn": 90.0, "w": 63.0, "h": 2.0, "r": 0.5}
+    FT._within_seen(o, SimpleNamespace(a=(-1.0, 1.0), b=(-28.0, 28.0)), [])  # turned square: its w lies along b
+    assert o["h"] == 2.0 and abs(o["w"] - 58.0) < 1e-6 and abs(o["c"][1]) < 1e-6
+    o = {"shape": "rounded_rectangle", "c": [0.0, 0.0], "turn": 30.0, "w": 90.0, "h": 2.0, "r": 0.5}
+    FT._within_seen(o, c, [])                                               # at a slant it is left as it is
+    assert o["w"] == 90.0
+
+
+def test_a_plate_thinner_than_its_strip_seen_from_above_is_a_block(monkeypatch):
+    from scandalous.cad.describe import plate
+    P, _ = cloud(standing(), turn=0.0, move=(0.0, 0.0))
+    body = D.fit_body(P)
+    cands = D.candidates(P, body)
+    post = min((c for c in cands if c.sort == "out"), key=lambda c: np.hypot(sum(c.a) / 2 - 32, sum(c.b) / 2 + 15))
+    desc = {"object": "test plate", "body": {"shape": "box", "edges": {"kind": "sharp", "where": "top"}},
+            "features": [{"name": "wall", "kind": "boss", "form": "plate", "candidates": [post.id]}]}
+    # a reading whose thickness times length passes the area test, but far thinner than the strip seen from above
+    long = 0.4 * post.area / np.hypot(post.a[1] - post.a[0], post.b[1] - post.b[0])
+    monkeypatch.setattr(plate, "measure", lambda *a: {"c": [0.0, 0.0], "height": 12.0, "miss": 0.0,
+                                                      "plate": {"thickness": long, "length": 400.0}})
+    wall = D.fit_description(desc, P, body, cands)["features"][0]["items"][0]
+    assert wall["form"] == "prism" and any("thinner than what stands there" in n for n in wall["notes"])
+
+
 def test_an_unknown_form_is_refused():
     P, _ = cloud(slab().union(cq.Workplane("XY").rect(6, 6).extrude(13.5)), turn=0.0, move=(0.0, 0.0))
     body = D.fit_body(P)

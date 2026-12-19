@@ -146,6 +146,35 @@ def _centre(fa, fb, hgt, c0, reach):
     return [float(r.x[0]), float(r.x[1])] if np.hypot(*(r.x - c0)) < 2.0 else c0
 
 
+SEEN_MARGIN = 1.0       # mm: a block stands in for a wall no further than this past what was seen of it from above
+SQUARE = 10.0           # degrees: a block turned this near to the face's sides is cut back along them
+
+
+def _within_seen(o, c, notes, margin=SEEN_MARGIN):
+    """A block that stands in for a wall cut back to what was seen of the wall from above (candidate c's extent).
+    A strip of wall seen from one side has a rectangle fitted to it whose size across the unseen side is a guess:
+    on a tray, one guessed 97 mm long ran 40 mm out past the end of an 89 mm part, and an end wall ran past both
+    side walls. Changes o in place; only a rectangle turned near to the face's sides is cut."""
+    if o.get("shape") != "rounded_rectangle":
+        return
+    t = np.radians(o["turn"]) % np.pi
+    off = min(t, abs(t - np.pi / 2), np.pi - t)
+    if np.degrees(off) > SQUARE:
+        return
+    along_a = abs(np.cos(t)) > abs(np.sin(t))                                  # w lies along the face's a, else h does
+    keys = ("w", "h") if along_a else ("h", "w")
+    cut = False
+    for i, (key, (lo, hi)) in enumerate(zip(keys, (c.a, c.b))):
+        lo, hi = lo - margin, hi + margin
+        a, b = o["c"][i] - o[key] / 2, o["c"][i] + o[key] / 2
+        a2, b2 = max(a, lo), min(b, hi)
+        if b2 - a2 < o[key] - 0.05 and b2 > a2:
+            o["c"][i], o[key], cut = (a2 + b2) / 2, b2 - a2, True
+    if cut:
+        o["r"] = min(o["r"], o["w"] / 2, o["h"] / 2)
+        notes.append("cut back to what was seen of it from above")
+
+
 def _boss(body, f, c, form, outline, notes, ground=0.0, top_edge=None):
     """A boss, the shape of it (form) from the points of the scan on and around it. -> the item's measured
     fields (its outline or centre, its height, and the form's own numbers)."""
@@ -343,15 +372,19 @@ class Boss(Kind):
             from scandalous.cad.describe import plate
             try:
                 it = plate.measure(body, f, c, notes, g)
-                p = it["plate"]                         # a thin wall among other walls reads as a plate that is not
-                if p["thickness"] * p["length"] < 0.3 * c.area:     # there: thinner than what was seen from above,
+                # a thin wall among other walls reads as a plate that is not there: thinner than its area seen from
+                # above, or than the strip seen (its area over its length), or much taller than what stands there
+                p = it["plate"]
+                seen = c.area / max(min(p["length"], np.hypot(c.a[1] - c.a[0], c.b[1] - c.b[0])), 1e-6)
+                if p["thickness"] * p["length"] < 0.3 * c.area or p["thickness"] < 0.5 * seen:
                     raise ValueError("the plate found is thinner than what stands there")
-                if np.isfinite(c.depth) and it["height"] > 1.5 * c.depth + 2.0:    # or as tall as its neighbours
+                if np.isfinite(c.depth) and it["height"] > 1.5 * c.depth + 2.0:
                     raise ValueError("the plate found is taller than what stands there")
             except ValueError as why:                   # a wall seen from one side, or one that turns a corner: its
                 form = "prism"                          # outline from above, raised to its height, says it instead
                 it = _boss(body, f, c, form, d.get("outline", "rounded_rectangle"), notes, g, d.get("top_edge"))
                 notes.append("measured as a block of its outline, not as a plate: %s" % why)
+                _within_seen(it["outline"], c, notes)
         else:
             it = _boss(body, f, c, form, d.get("outline", "rounded_rectangle"), notes, g, d.get("top_edge"))
         if form == "turned":
