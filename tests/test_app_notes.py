@@ -139,6 +139,19 @@ def test_the_balloon_stays_on_its_spot_as_the_view_turns_and_clear_of_the_part(w
         assert abs(c.x() - bx) <= 2 and abs(c.y() - by) <= 2 and 30 < np.hypot(bx - x0, by - y0) < 70
 
 
+def test_a_note_with_no_balloon_yet_is_left_until_it_has_one(win, hxmod):
+    pin(win, hxmod, "here")
+    n = win.notes[-1]
+    from scandalous.files import notes as N
+    q = N.Note(N.next_id(win.notes), "a new question", n.at, kind="question")
+    win.notes.append(q)                                     # as a model's questions are, before show_notes runs
+    win.place_notes()                                       # it was: KeyError for the new note's number
+    assert q.id not in win.balloons and len(win.leaders.lines) == 1
+    win.show_notes()
+    win.place_notes()
+    assert q.id in win.balloons and len(win.leaders.lines) == 2
+
+
 def test_model_sends_the_notes_with_their_places_and_marks_those_the_agent_used(win, hxmod, scan, monkeypatch):  # noqa: F811
     pin(win, hxmod, "a countersunk hole")
     n = win.notes[-1]
