@@ -175,6 +175,60 @@ def _within_seen(o, c, notes, margin=SEEN_MARGIN):
         notes.append("cut back to what was seen of it from above")
 
 
+HOLE_SNAP = 3.0         # mm: a hole the user places on a post goes down the post's middle when this near to it
+
+
+def given_hole(body, g, feats):
+    """A hole the user says is there and the scan cannot show (a screw hole down a post), from their words: g holds
+    its face, place (a, b), diameter d and depth (0 = not said) and `on`, the name of the feature whose top it goes
+    into. -> (item, question): the item to build, or None and what to ask the user.
+    On a post it goes down the post's middle from its top. A diameter not given is read from the scan: the scanner
+    sees nothing inside a narrow hole, so the post's top has a bare disc there."""
+    f, notes = body.faces[g["face"]], ["placed from the user's words: the scan does not show it"]
+    c, top, reach = np.array([g["a"], g["b"]], float), 0.0, None
+    if g.get("on"):
+        posts = [it for ft in feats if ft["name"] == g["on"] for it in ft["items"] if "height" in it and "c" in it.get("outline", it)]
+        near = [(float(np.hypot(*(np.array(it.get("outline", it)["c"]) - c))), it) for it in posts]
+        near = [(d, it) for d, it in near if d < HOLE_SNAP]
+        if not near:
+            return None, "Where is the %s at (%.0f, %.0f) mm on face %s? I found no %s there." % (
+                g["name"], g["a"], g["b"], g["face"], g["on"])
+        it = min(near, key=lambda x: x[0])[1]
+        o = it.get("outline", it)
+        c, top = np.array(o["c"], float), float(it["height"] + it.get("ground", 0.0))
+        reach = o["d"] / 2 if o.get("shape", "circle") == "circle" and "d" in o else None
+    d, depth = float(g.get("d", 0.0)), float(g.get("depth", 0.0))
+    if d <= 0 and reach:
+        d = _bare_disc(body, f, c, top, reach)
+        if d:
+            notes.append("its diameter is from the scan: the post's top has no points over a disc %.1f mm across" % d)
+    if d <= 0 or depth <= 0:
+        return None, "How %s is the %s at (%.0f, %.0f) mm? The scan does not show it, so I left it out." % (
+            "wide and how deep" if d <= 0 and depth <= 0 else "wide" if d <= 0 else "deep", g["name"], *c)
+    depth = min(depth, top) if top > 0 else depth                            # not through the floor under a post
+    return {"face": g["face"], "outline": {"shape": "circle", "c": [float(c[0]), float(c[1])], "d": d, "miss": 0.0},
+            "depth": depth, "top": top, "notes": notes, "candidate": None}, None
+
+
+def _bare_disc(body, f, c, top, reach, step=0.25):
+    """The diameter of the bare disc in the middle of a post's top (where a narrow hole is), from the scan points on
+    the top: the rings out from the middle whose points are under half as dense as the outer part of the top. 0 when
+    there is none."""
+    Q = body.Q
+    h = Q @ f.n - f.half
+    r = np.hypot(Q @ f.a - c[0], Q @ f.b - c[1])
+    on = (np.abs(h - top) < 1.0) & (r < reach)
+    edges = np.arange(0.0, 0.8 * reach + step, step)
+    if len(edges) < 6 or on.sum() < 200:
+        return 0.0
+    n = np.histogram(r[on], edges)[0]
+    dens = n / (np.pi * (edges[1:] ** 2 - edges[:-1] ** 2))
+    ref = np.median(dens[len(dens) // 2:])
+    bare = np.flatnonzero(dens >= 0.5 * ref)
+    k = int(bare[0]) if len(bare) else 0
+    return 2 * float(edges[k]) if edges[k] >= 0.4 else 0.0
+
+
 def _boss(body, f, c, form, outline, notes, ground=0.0, top_edge=None):
     """A boss, the shape of it (form) from the points of the scan on and around it. -> the item's measured
     fields (its outline or centre, its height, and the form's own numbers)."""
@@ -419,7 +473,8 @@ class Pocket(Kind):
 
     def build(self, f, it, feat, size=None):
         from scandalous.cad.describe.solid import prism
-        return prism(f, it["outline"], 1.0, it["depth"] + 1.0)
+        top = it.get("top", 0.0)                        # a hole down a post starts at the post's top
+        return prism(f, it["outline"], top + 1.0, it["depth"] + 1.0)
 
     def lines(self, feat, it):
         from scandalous.cad.describe.report import pocket_lines

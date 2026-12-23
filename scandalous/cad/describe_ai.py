@@ -62,8 +62,15 @@ SCHEMA = {
                        "items": {"type": "object", "properties": {
                            "face": {"type": "string", "enum": ["top", "+x", "-x", "+y", "-y"]},
                            "a": {"type": "number", "description": "mm from the face's centre along its picture's x"},
-                           "b": {"type": "number", "description": "mm from the face's centre along its picture's y (up)"}},
-                           "required": ["face", "a", "b"], "additionalProperties": False}},
+                           "b": {"type": "number", "description": "mm from the face's centre along its picture's y (up)"},
+                           "d": {"type": "number", "description": "For a hole the scan cannot show: its diameter in mm "
+                                                                   "as the user gave it; 0 when not given"},
+                           "depth": {"type": "number", "description": "For a hole the scan cannot show: how deep, in mm, "
+                                                                       "as the user gave it or worked out from what they "
+                                                                       "said and the table; 0 when not given"},
+                           "on": {"type": "string", "description": "The name of the feature whose top the hole goes "
+                                                                   "into (a post); empty when it goes into the face"}},
+                           "required": ["face", "a", "b", "d", "depth", "on"], "additionalProperties": False}},
             },
             "required": ["name", "kind", "form", "outline", "profile", "curve", "top_edge", "all", "candidates", "at"],
             "additionalProperties": False}},
@@ -180,6 +187,12 @@ How to describe
   face, and how far from that face's centre it is in mm (a across the picture, b up it; the table's centres use the
   same axes, and each picture's title gives the face's size). The code looks within a few mm of that place. Leave
   `at` empty otherwise.
+- A hole the scan cannot show. The scanner rarely sees into a small hole, such as a screw hole down a post. When the
+  user says one is there, make it a pocket with outline circle and give each place in `at` with what the user said:
+  `d` its diameter and `depth` how deep (work it out when they give it in other terms: "half the post's height" is
+  half that candidate's depth in the table), and `on` the name of the feature it goes into (the posts) or empty for
+  the face. Give 0 for what the user did not say: the code then takes the diameter from the scan where it can and
+  asks the user for the rest. Fill d, depth and on only for such holes; 0, 0 and empty otherwise.
 - Rules, only when you are confident the object follows them:
     dice_pips   the named dimples are dice pips: on a 3 x 3 grid per face, opposite faces add to 7, and the unseen
                 bottom face is filled in. Dimples off the grid are dropped as noise.
@@ -260,12 +273,20 @@ def to_description(answer, cands, body=None):
     feats, asked = [], [{"ask": q, "candidates": []} if isinstance(q, str) else
                         {"ask": q["ask"], "candidates": [i for i in q["candidates"] if i in by_id]} for q in answer["questions"]]
     claimed = {i for f in answer["features"] for i in f["candidates"]}      # named by number: not also meant by a place
+    given = []                          # holes the user says are there and the scan cannot show: built from their words
+    seen_as_given = []                  # candidates at such a hole: the bare patch it leaves, ignored
     for f in answer["features"]:
         kind = f["kind"]
         f = dict(f, candidates=list(f["candidates"]))
         for p in f.get("at", []) if body is not None else []:
             c = D.candidate_at(body, cands, p["face"], p["a"], p["b"], SORT_OF[kind], claimed=claimed)
-            if c is None:
+            if kind == "pocket" and (p.get("d", 0) > 0 or p.get("depth", 0) > 0 or p.get("on")):
+                given.append(dict(name=f["name"], face=p["face"], a=float(p["a"]), b=float(p["b"]),   # built as said:
+                                  d=float(p.get("d", 0)), depth=float(p.get("depth", 0)), on=p.get("on", "")))
+                if c is not None:                       # what the scan shows there (a bare disc) is that hole
+                    by_id[c.id] = c
+                    seen_as_given.append(c.id)
+            elif c is None:
                 asked.append({"ask": "I looked for the %s on face %s at (%.0f, %.0f) mm and the scan shows a flat face "
                                      "there. Where is it?" % (f["name"], p["face"], p["a"], p["b"]),
                               "candidates": [], "at": (p["face"], p["a"], p["b"])})
@@ -283,10 +304,13 @@ def to_description(answer, cands, body=None):
                 asked.append({"ask": "I took number %d for a %s (%s), but the scan shows it %s the face. I left it "
                                      "out. What is it?" % (i, kind, f["name"], "standing above" if by_id[i].sort == "out"
                                                            else "going into"), "candidates": [i]})
-        if not f["candidates"] and not f["all"]:
+        mine = [g for g in given if g["name"] == f["name"]]
+        if not f["candidates"] and not f["all"] and not mine:
             dropped.add(f["name"])
             continue
         d = {"name": f["name"], "kind": kind, "candidates": "all" if f["all"] else list(f["candidates"])}
+        if mine:
+            d["given"] = [{k: v for k, v in g.items() if k != "name"} for g in mine]
         if kind == "boss":
             d["form"] = f["form"]
             if f["form"] == "turned" and f.get("curve", "auto") != "auto":
@@ -313,7 +337,8 @@ def to_description(answer, cands, body=None):
             "body": {"shape": answer.get("body", "box"), "surface": answer.get("surface", "as_scanned"), "top": answer.get("top", "flat"),
                      "edges": {"kind": answer["edges"], "where": answer["edges_where"]}},
             "features": feats, "rules": rules, "noise": [int(n) for n in answer.get("noise_notes", [])],
-            "ignore": [i for i in answer["ignore"] if i in by_id] + [i for i in left if i not in answer["ignore"] and i not in used],
+            "ignore": [i for i in answer["ignore"] if i in by_id] + [i for i in left if i not in answer["ignore"] and i not in used]
+                      + [i for i in seen_as_given if i not in answer["ignore"] and i not in used],
             "questions": [q["ask"] for q in asked], "_asked": asked,
             "_notes_used": list(answer.get("notes_used", []))}
 
