@@ -625,3 +625,28 @@ def test_a_registered_toy_kind_and_body_shape_are_picked_up_with_no_other_edit()
     assert "toy" in text
     assert "face top: toy at" in text
     assert "a toy body" in text
+
+
+def test_a_tray_wall_is_one_rim_round_the_outline_with_its_cut_out():
+    """A tray's walls named as a rim: one wall following the rounded outline, its thickness and height read from the
+    scan, and the U-shaped cable cut-out in one end taken out of it. As separate blocks they were square-cornered
+    strips of different heights standing past the floor's rounded corners."""
+    floor = cq.Workplane("XY").rect(60, 40).extrude(3).edges("|Z").fillet(5)
+    wall = (cq.Workplane("XY").rect(60, 40).extrude(20).edges("|Z").fillet(5)
+            .cut(cq.Workplane("XY").rect(56, 36).extrude(20).edges("|Z").fillet(3))).translate((0, 0, 3))
+    cutter = (cq.Workplane("YZ").center(0, 20).rect(10, 8).extrude(10, both=True).translate((30, 0, 0))    # a U down
+              .union(cq.Workplane("YZ").center(0, 16).circle(5).extrude(10, both=True).translate((30, 0, 0))))  # from the top
+    tray = floor.union(wall.cut(cutter))
+    P, body, cands, fit = run(tray, {"object": "tray", "body": {"shape": "box", "edges": {"kind": "sharp", "where": "top"}},
+                                     "features": [{"name": "walls", "kind": "boss", "form": "rim", "candidates": "all"}]},
+                              turn=0.0, move=(0.0, 0.0))
+    assert np.allclose(body.size, [60, 40, 3], atol=0.3)
+    it, = fit["features"][0]["items"]
+    p = it["rim"]
+    assert abs(p["thickness"] - 2.0) < 0.3 and abs(it["height"] - 20.0) < 0.5
+    cut, = p["cutouts"]
+    assert cut["round"] and cut["side"] == 0 and abs(cut["width"] - 10.0) < 1.6 and abs(cut["depth"] - 12.0) < 1.0
+    assert fit["unexplained"] == []
+    solid = D.build(fit)
+    g = D.grade(solid, P)
+    assert solid.isValid() and g["within2"] > 0.9

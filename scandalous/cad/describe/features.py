@@ -13,7 +13,7 @@ from scipy.spatial import cKDTree
 from scandalous.cad.describe.body import CELL, REACH, _face_points
 from scandalous.cad.describe.frame import edge_profile, fit_circle, fit_rrect, robust_plane, sdf_rrect
 
-FORMS = ("prism", "cone", "dome", "turned", "ramp", "ellipsoid", "plate")
+FORMS = ("prism", "cone", "dome", "turned", "ramp", "ellipsoid", "plate", "rim")
 
 REGISTRY = {}
 
@@ -392,6 +392,9 @@ class Boss(Kind):
         return dict(it, face=c.face, form=form, notes=notes, candidate=c.id, ground=-g)
 
     def build(self, f, it, feat, size=None):
+        if it.get("form") == "rim":
+            from scandalous.cad.describe import rim
+            return rim.solid(f, it)
         if it.get("form") == "plate":
             from scandalous.cad.describe import plate
             return plate.solid(f, it)

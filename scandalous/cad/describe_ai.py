@@ -161,6 +161,11 @@ How to describe
                          Say it when the thing is thin with two flat parallel sides and its outline is no circle or
                          rounded rectangle (it curves, tapers, overhangs the body, or has openings right through, as
                          the projections show). Its outline, openings, thickness, angle and edges are measured.
+              rim        the wall that runs round the whole outline of the face: a tray's or an open box's sides.
+                         Name every candidate that is a piece of that wall (its strips along each side, and the
+                         lower pieces where it has a cut-out): they are measured as one wall that follows the body's
+                         rounded outline, its thickness and height from the scan, and any dip in its top (a cable
+                         cut-out) is cut out of it. Use it for the outer wall of a tray, not for walls inside it.
             A prism's `top_edge`: "measure" lets the scan decide; say "sharp", "round" or "chamfer" when you can
             tell or the user says (the scan then only gives the size). Things alike in form but not in top edge
             need separate entries.
