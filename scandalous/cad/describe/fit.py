@@ -5,7 +5,7 @@ shape and its features, so a new kind or body shape is picked up with no edit he
 import numpy as np
 
 from scandalous.cad.describe.body import REACH, _cells
-from scandalous.cad.describe.features import REGISTRY, kind, kinds, _pick
+from scandalous.cad.describe.features import REGISTRY, given_hole, kind, kinds, _pick
 from scandalous.cad.describe.report import _apply_rule
 
 
@@ -69,6 +69,12 @@ def fit_description(desc, P, body, cands):
                     d.get("name", d["kind"]), c.id, why))
                 continue
             used.add(c.id)
+        for g in d.get("given", []):                    # holes the user says are there that the scan cannot show
+            it, ask = given_hole(body, dict(g, name=d.get("name", d["kind"])), feats)
+            if it is not None:
+                items.append(it)
+            else:
+                questions.append(ask)
         feat = {"name": d.get("name", d["kind"]), "kind": d["kind"], "items": items}
         if k.post and items:
             feat.update(k.post(feat, d))

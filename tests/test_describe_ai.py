@@ -291,3 +291,43 @@ def test_a_revision_is_sent_the_miss_maps_of_the_model_it_revises():
     assert "Miss map of face top (your earlier model against the scan):" in texts
     assert "A: face top, a from 4 to 12" in texts[-1] and "lettered on the miss maps" in texts[-1]
     assert "Miss maps." in A.GUIDE
+
+
+def test_a_hole_the_user_names_and_the_scan_cannot_show_is_built_down_the_post_from_their_words():
+    """A screw hole down a post: the scanner sees nothing inside it, only a bare disc on the post's top. The user says
+    it is there and how deep; the diameter is read from the bare disc. It was: "I looked for it and the scan shows a
+    flat face there. Where is it?", four times, and no hole."""
+    base = cq.Workplane("XY").box(60, 40, 4).translate((0, 0, 2))
+    post = cq.Workplane("XY").center(15, 8).circle(4).extrude(20).translate((0, 0, 4))
+    solid = base.union(post).cut(cq.Workplane("XY").center(15, 8).circle(1.25).extrude(30).translate((0, 0, 14)))
+    P, _ = cloud(solid, turn=0.0, move=(0.0, 0.0))
+    P = P[~((np.hypot(P[:, 0] - 15, P[:, 1] - 8) < 1.3) & (P[:, 2] < 23.9))]          # nothing seen down the hole
+    body = D.fit_body(P)
+    cands = D.candidates(P, body)
+    c = max((c for c in cands if c.sort == "out"), key=lambda c: c.area)
+    pa, pb = (sum(c.a) / 2, sum(c.b) / 2)
+
+    def hole(d, depth, on="post"):
+        return answer([{"name": "post", "kind": "boss", "outline": "circle", "candidates": [c.id]},
+                       {"name": "screw hole", "kind": "pocket", "outline": "circle",
+                        "at": [{"face": "top", "a": pa + 1.0, "b": pb - 1.0, "d": d, "depth": depth, "on": on}]}],
+                      edges="sharp")
+    desc = A.to_description(hole(0, 10.0), cands, body)
+    assert desc["questions"] == []                                              # nothing asked about where it is
+    fit = D.fit_description(A._clean(desc), P, body, cands)
+    post_it, = fit["features"][0]["items"]
+    it, = fit["features"][1]["items"]
+    assert np.allclose(it["outline"]["c"], post_it["outline"]["c"])            # down the post's middle
+    assert abs(it["outline"]["d"] - 2.5) < 0.6 and abs(it["depth"] - 10.0) < 1e-9
+    assert abs(it["top"] - 20.0) < 0.3 and any("diameter is from the scan" in n for n in it["notes"])
+    solid = D.build(fit)
+    assert solid.isValid() and abs(solid.Volume() - (60 * 40 * 4 + np.pi * 16 * 20 - np.pi * (it["outline"]["d"] / 2) ** 2 * 10)) < 60
+
+    given = D.fit_description(A._clean(A.to_description(hole(3.0, 8.0), cands, body)), P, body, cands)
+    it, = given["features"][1]["items"]                                         # the user's diameter wins
+    assert it["outline"]["d"] == 3.0 and it["depth"] == 8.0
+
+    unsaid = D.fit_description(A._clean(A.to_description(hole(3.0, 0), cands, body)), P, body, cands)
+    assert unsaid["features"][1]["items"] == [] and any("How deep" in q for q in unsaid["questions"])
+    nopost = D.fit_description(A._clean(A.to_description(hole(3.0, 8.0, on="peg"), cands, body)), P, body, cands)
+    assert nopost["features"][1]["items"] == [] and any("no peg there" in q for q in nopost["questions"])
