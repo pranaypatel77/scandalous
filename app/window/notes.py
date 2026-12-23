@@ -167,7 +167,9 @@ class Notes:
         if not self.balloons and not self.leaders.lines:
             return
         from scandalous.geometry.pick import project
-        pinned = [n for n in self.notes if n.at is not None]
+        # a note can be in the list before its balloon is made (a model's new questions, while the view is drawn
+        # again and before show_notes): it is placed once it has one
+        pinned = [n for n in self.notes if n.at is not None and n.id in self.balloons]
         M = _gl_mvp(self.view3d)
         lines = []
         if pinned and M is not None:
