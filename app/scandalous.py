@@ -39,6 +39,7 @@ import scandalous.interfaces.exporter  # noqa: E402,F401    the exporter extensi
 import cv2  # noqa: E402,F401
 
 from app.bridge_server import _kind_of, BridgeServer  # noqa: E402,F401
+from app.crashlog import KEEP, QT_REPEATS, _files, _qt_messages, _stamp, _trim, install, install as crash_log  # noqa: E402,F401
 from app.consts import HANDHELD_REPLAY_DEFAULT, IMAGE_HZ, LASER_REPLAY_DEFAULT, LIVE_GAP, REPLAY_DEFAULT  # noqa: E402,F401
 from app.dialogs.cleanup import ClaudeCleanupDialog, DROPPED  # noqa: E402,F401
 from app.stall import STALL_BEAT_MS, STALL_LIMIT, STALL_LOG_MOST, WAITING, StallWatch, others, watch_window, where  # noqa: E402,F401
@@ -102,6 +103,9 @@ def main():
     no_driver_note = ""
     if not any(e["name"] != "fake" and e["broken"] is None for e in driver_impls):
         no_driver_note = "no scanner driver is installed: the app runs with the fake driver (replay only)"
+    if os.environ.get("SCANDALOUS_CRASH_LOG", "1") != "0":       # crash.log and errors.log: what went wrong, for later
+        from scandalous import paths
+        crash_log(paths.DATA)
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
     replay = args.replay
     if replay == "":
