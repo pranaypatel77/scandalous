@@ -104,6 +104,12 @@ def _what(feat, it):
                 "ellipsoid": "oval dome %.2f x %.2f" % (2 * it.get("a", 0), 2 * it.get("b", 0))}[it["form"]]
         return ["    face %s: %s at (%+.2f, %+.2f) height %.2f%s" % (
             it["face"], what, *it["c"], it["height"], "  [miss %.3f]" % it["miss"] if "miss" in it else "")]
+    if it.get("form") == "rim":
+        p = it["rim"]
+        cuts = "".join(", %s cut-out %.1f wide %.1f deep" % ("round" if c["round"] else "square", c["width"], c["depth"])
+                       for c in p["cutouts"])
+        return ["    face %s: rim round the outline %.2f x %.2f r %.2f, %.2f thick, height %.2f%s  [miss %.3f]" % (
+            it["face"], p["w"], p["h"], p["r"], p["thickness"], it["height"], cuts, it["miss"])]
     if it.get("form") == "plate":
         p = it["plate"]
         return ["    face %s: plate %.2f thick, %.2f long, height %.2f, turned %.1f deg, leaning %.1f deg, outline of %d "

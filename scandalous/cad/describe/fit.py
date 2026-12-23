@@ -58,6 +58,15 @@ def fit_description(desc, P, body, cands):
         if d.get("candidates", "all") == "all":
             picked = [c for c in picked if c.id not in used and not (set(c.same_as) & used)]
         items = []
+        if d["kind"] == "boss" and d.get("form") == "rim":     # one wall round the outline, measured once from the
+            from scandalous.cad.describe import rim             # whole scan: every piece of it named is part of it,
+            used.update(c.id for c in picked)                   # and it needs none (a wall right at the edge of the
+            picked, notes = [], []                              # face has no candidate)
+            try:
+                items.append(dict(rim.measure(body, body.faces["top"], notes), face="top", form="rim", notes=notes,
+                                  candidate=None, ground=0.0))
+            except ValueError as why:
+                noise.append("%s is left out, it could not be measured: %s" % (d.get("name", "rim"), why))
         for c in picked:
             f, notes = body.faces[c.face], []
             try:
@@ -83,7 +92,7 @@ def fit_description(desc, P, body, cands):
     for f in feats:
         for it in f["items"]:
             it.pop("_prof", None)
-    named = {it.get("candidate") for f in feats for it in f["items"]} | ignore
+    named = {it.get("candidate") for f in feats for it in f["items"]} | ignore | used    # used: a rim's pieces too
     covered = named | {s for c in cands if c.id in named for s in c.same_as}
     left = [c.row() for c in cands if c.id not in covered]
     return {"object": desc.get("object", ""), "body": {"shape": shape, "size": [float(v) for v in body.size], "rc": body.rc,
