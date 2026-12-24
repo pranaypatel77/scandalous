@@ -61,7 +61,7 @@ class CadModelWorker(Job):
         try:
             self.step("model")
             result = self.modeller.model(
-                self.scan, notes=self.notes, previous=self.previous, words=self.words,
+                dict(self.scan, base=self.base), notes=self.notes, previous=self.previous, words=self.words,
                 log=self.tell, record=record,
             )
             self.step("save")

@@ -59,9 +59,11 @@ def win(qapp, hxmod, tmp_path, monkeypatch):
 
 # ---- the built-ins are registered -------------------------------------------
 
-def test_the_modeller_point_has_the_two_built_ins():
+def test_the_modeller_point_has_its_built_ins():
     entries = {e["name"]: e for e in ext.list_implementations("modeller", settings={})}
-    assert list(entries) == ["description", "surfaces"] and entries["description"]["chosen"]
+    assert list(entries) == ["description", "surfaces", "operations"] and entries["description"]["chosen"]
+    assert entries["operations"] == {"name": "operations", "display": "By operation list", "version": "0.1",
+                                     "source": "folder", "chosen": False, "broken": None}
     for name, shown in (("description", "By description (agent)"), ("surfaces", "By surface fitting")):
         assert entries[name] == {"name": name, "display": shown, "version": "1.0", "source": "folder",
                                  "chosen": name == "description", "broken": None}
@@ -218,7 +220,7 @@ def test_every_exporter_and_modeller_is_a_plugin_file_and_the_core_holds_only_th
     repo = pathlib.Path(__file__).resolve().parent.parent
     assert sorted(f.stem for f in (repo / "plugins" / "exporters").glob("*.py")) == ["report", "script", "step", "stl"]
     assert not (repo / "scandalous" / "exporter.py").exists()
-    assert sorted(f.stem for f in (repo / "plugins" / "modellers").glob("*.py")) == ["description", "surfaces"]
+    assert sorted(f.stem for f in (repo / "plugins" / "modellers").glob("*.py")) == ["description", "operations", "surfaces"]
     assert not (repo / "scandalous" / "modeller.py").exists()
     for m in modeller.modes().values():
         assert type(m).__module__.startswith("scandalous_plugins.modellers.") and isinstance(m, modeller.Modeller)

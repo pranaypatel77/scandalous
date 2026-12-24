@@ -7,6 +7,8 @@
     tools/cad_regress.py --save          run and keep the result as the new baseline
     tools/cad_regress.py --only NAME     one scan (part of its file name)
 
+A scan with an operation list beside it (NAME_operations.json) is also fitted by that list and shown in a second table.
+
 Reads the scans in --corpus (default: the scans folder) and cad_baseline.json beside them. `make cad-regress` runs it.
 """
 import _bootstrap  # noqa: F401  (repo root on sys.path)
@@ -26,15 +28,21 @@ ap.add_argument("--only", default=None)
 a = ap.parse_args()
 corpus = a.corpus
 baseline = a.baseline or os.path.join(corpus, "cad_baseline.json")
-rows = {}
+rows, lists = {}, {}
 for name, path in R.scans(corpus).items():
     if a.only and a.only not in name:
         continue
     print("%s …" % name, end=" ", flush=True)
+    by_list = R.replay_operations(path)                 # the same scan by its operation list, when it has one
+    if by_list is not None:
+        lists[name] = by_list
     rows[name] = R.replay(path)
     print(rows[name].get("error") or rows[name].get("skipped") or "%.0f%% within 0.3 mm, %.0f s" % (100 * rows[name]["within2"], rows[name]["seconds"]))
 print()
 print(R.table(rows))
+if lists:
+    print("\nBy operation list (NAME_operations.json beside the scan; not held to the baseline):")
+    print(R.table(lists))
 if a.save:
     try:
         commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
