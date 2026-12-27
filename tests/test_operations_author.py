@@ -173,16 +173,20 @@ def test_the_modeller_has_the_list_written_once_then_fits_the_saved_one_and_rewr
     p = Stand_in(answer(), answer(whole_part_notes=[2]))
     monkeypatch.setattr(MP, "default_provider", lambda *a, **k: p)
     scan = {"points": scanned, "board": BOARD, "base": str(tmp_path / "box")}
-    r = m.model(scan, notes=[N.Note(7, "a post", at=(10.0, 0.0, 11.0))]).as_dict()
-    assert len(p.sent) == 1 and "Note 7, pinned at" in text_of(p.sent[0])
+    from scandalous.cad import describe as D
+    Pb, frame, _ = D.model_frame(scan)
+    R, o = OP.part_frame(Pb)
+    post = tuple(float(v) for v in D.from_board(np.array([10.0, 0.0, 11.0]) @ R.T + o, frame))   # the post's top, in the scan's frame
+    r = m.model(scan, notes=[N.Note(7, "a post", at=post)]).as_dict()
+    assert len(p.sent) == 1 and "Note 7, pinned at x 10, y 0, z 11: a post" in text_of(p.sent[0]).replace("-0", "0")
     assert r["match"]["within2"] > 0.97 and r["revisable"] and r["notes_used"] == [7]
     assert r["questions"][0][0] == "Is the post threaded?" and len(r["questions"][0][1]) == 3
     saved = OP.load(str(tmp_path / "box_operations.json"))
     assert saved["written_by"] == "stand-in" and abs(saved["numbers"]["W"]["value"] - 50.0) < 0.1     # as fitted
     json.dumps(r["report"])
-    again = m.model(scan, notes=[N.Note(7, "a post", at=(10.0, 0.0, 11.0), used=True)]).as_dict()
+    again = m.model(scan, notes=[N.Note(7, "a post", at=post, used=True)]).as_dict()
     assert len(p.sent) == 1 and again["notes_used"] == [7] and again["match"]["within2"] > 0.97      # no call: the saved list
-    new = m.model(scan, notes=[N.Note(7, "a post", at=(10.0, 0.0, 11.0), used=True), N.Note(2, "make it a box")],
+    new = m.model(scan, notes=[N.Note(7, "a post", at=post, used=True), N.Note(2, "make it a box")],
                   previous=again).as_dict()
     assert len(p.sent) == 2 and "Note 2, about the whole part: make it a box" in text_of(p.sent[1])
     assert "Note 7" not in text_of(p.sent[1]).split("The user's notes:")[1].split("Your earlier list")[0]   # already answered
