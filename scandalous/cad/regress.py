@@ -72,6 +72,37 @@ def replay(path):
         return {"error": "%s: %s" % (type(exc).__name__, exc), "seconds": round(time.time() - t0, 1)}
 
 
+def replay_operations(path):
+    """One scan file -> row: how the operation list saved beside it (NAME_operations.json) fits it with the code as
+    it is, or None when it has none. The same columns as `replay`, so the two modellers read side by side."""
+    from scandalous.cad import describe as D
+    from scandalous.cad import operations as OP
+    from scandalous.files import scanfile as SF
+    base = next((path[:-len(e)] for e in scanfile.EXTS if path.endswith(e)), path)
+    if not os.path.exists(base + "_operations.json"):
+        return None
+    t0 = time.time()
+    try:
+        doc = SF.load(path) if path.endswith(scanfile.EXTS) else SF.from_loose(path)
+        scan = doc["scan"]
+        if doc.get("placement") is not None:
+            scan = SF.placed(scan, doc.get("board"), doc["placement"])
+        plane = next((scan[k] for k in ("board", "level") if np.size(scan.get(k, ())) == 6), ())
+        scan = dict(scan, board=plane)
+        if doc.get("mesh") is not None:
+            scan["V"] = doc["mesh"][0]
+        P, _, _ = D.model_frame(scan)
+        r = OP.model(OP.load(base + "_operations.json"), P)
+        g, c = r["grade"], r["check"]
+        return {"within": round(g["within"], 4), "within2": round(g["within2"], 4), "median": round(g["median"], 4),
+                "far": round(g["far"], 4), "points": int(g["points"]),
+                "body": "%s: %d operations; %d place(s) unexplained, %d patch(es) with no scan" % (
+                    r["list"].get("part", "part"), len(r["list"]["operations"]), len(c["unexplained"]), len(c["unsupported"])),
+                "seconds": round(time.time() - t0, 1)}
+    except Exception as exc:
+        return {"error": "%s: %s" % (type(exc).__name__, exc), "seconds": round(time.time() - t0, 1)}
+
+
 def _places(cands):
     """The candidates a description's numbers point at, as one short word: when the code finds other places on the
     part, a stored description no longer names what it named, and its replay says nothing about the model."""

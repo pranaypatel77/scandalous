@@ -10,7 +10,7 @@ pipeline, `docs/extension-points.md` the plugin mechanism, and `docs/driver-guid
 | `scandalous/interfaces/` | One file per extension point: the contract an implementation meets |
 | `scandalous/scanning/` | While a scan runs: frames, markers, tracking, per-frame cleanup, the live view |
 | `scandalous/geometry/` | Clouds and meshes: cleaning, fusing, merging, meshing, segmenting |
-| `scandalous/cad/` | Scan to CAD: fitted surfaces, the description and its fit, the solid, STEP and script |
+| `scandalous/cad/` | Scan to CAD: fitted surfaces, the description and its fit, the operation list and its fit, the solid, STEP and script |
 | `scandalous/files/` | The scan file, its notes, the recordings |
 | `scandalous/ai/`, `scandalous/agent/` | Code that asks a model; the tools an agent calls, and the MCP server |
 | `plugins/<point>s/` | Every implementation of every extension point, the EinScan HX driver included |

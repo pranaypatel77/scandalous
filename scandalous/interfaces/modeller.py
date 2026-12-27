@@ -75,7 +75,8 @@ class Modeller(ext.ExtensionPoint):
     revisable = False           # whether the model can be revised with words (the Update box is on when True)
 
     def model(self, scan, notes=(), previous=None, words=None, log=print, record=None):
-        """Model the scan (a dict: points, board, colours, and V, F when it is meshed) with the user's notes. For a
+        """Model the scan (a dict: points, board, colours, V, F when it is meshed, and "base": the path its files are
+        saved beside, less their endings, when it has one) with the user's notes. For a
         revision, `previous` is the last result as a dict and `words` what the user asked for. `record` is a list
         a modeller that calls a model appends its calls to, for the model log. -> a Result."""
         raise NotImplementedError

@@ -1,0 +1,78 @@
+# Copyright (C) 2026 The Scandalous contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Scan -> CAD from an operation list: the part as CAD itself says it, fitted to the scan and checked against it.
+
+A part is an ordered list of operations: push an outline through, adding or cutting, in any plane (oplist, outlines).
+Its numbers are named, shared and related, and say where they are from. One function gives any point's distance from
+the part (distance); one fitter sets every number that is from the scan (fit); one builder makes the solid (solid);
+one check says what is left, both ways (check). None of them knows a shape, so a part the list can say needs no new
+code: a new outline or operation is added once, to distance and solid, and is fitted and checked like the rest.
+
+Who writes the list is a separate matter: a person, by hand, today."""
+import time
+
+import numpy as np
+
+from scandalous.cad.operations import check, distance, solid
+from scandalous.cad.operations.fit import fit
+from scandalous.cad.operations.oplist import dump, free, load, normalise, number, values
+
+__all__ = ["check", "distance", "solid", "fit", "dump", "free", "load", "normalise", "number", "values",
+           "part_frame", "to_board", "model", "summary", "ABOVE"]
+
+ABOVE = 1.5             # mm above the board below which points are the board, not the part (as the grade has it)
+
+
+def part_frame(P):
+    """The frame an operation list is written in, from the scan's points in the board frame -> (R, o): x and y along
+    the part's sides, z up, the origin under the middle of its body on its underside."""
+    from scandalous.cad import describe as D
+    body = D.fit_body(P)
+    return body.R, body.c - body.R[:, 2] * body.size[2] / 2
+
+
+def to_board(shape, R, o):
+    """A solid in the part frame -> in the board frame."""
+    import cadquery as cq
+    from scipy.spatial.transform import Rotation
+    rv = Rotation.from_matrix(R).as_rotvec()
+    ang = float(np.linalg.norm(rv))
+    if ang > 1e-9:
+        shape = shape.rotate(cq.Vector(0, 0, 0), cq.Vector(*(rv / ang)), np.degrees(ang))
+    return shape.translate(cq.Vector(*o))
+
+
+def model(ops, P, log=None):
+    """An operation list and a scan's points P (board frame) -> dict: "solid" (board frame), "list" (with its fitted
+    numbers), "check", "grade" (the same grade every modeller is read by), "skipped", "summary", "seconds"."""
+    from scandalous.cad import describe as D
+    t0 = time.time()
+    R, o = part_frame(P)
+    Q = (np.asarray(P, float) - o) @ R
+    Q = Q[np.asarray(P)[:, 2] > ABOVE]
+    f = fit(ops, Q, log=log)
+    shape, skipped = solid.of_part(f["built"], values(f["built"]))
+    if log:
+        log("checking the part against the scan, both ways")
+    c = check.run(f["built"], shape, Q)
+    board = to_board(shape, R, o)
+    g = D.grade(board, P)
+    out = {"solid": board, "list": f["list"], "check": c, "grade": g, "skipped": skipped,
+           "seconds": round(time.time() - t0, 1)}
+    out["summary"] = summary(out)
+    return out
+
+
+def summary(r):
+    """What was made, in plain lines: the part, its numbers with where each is from, and the check."""
+    ops, g = r["list"], r["grade"]
+    lines = ["%s: %d operations, %d numbers (%d fitted to the scan)" % (
+        ops.get("part", "part"), len(ops["operations"]), len(ops["numbers"]), len(free(ops)))]
+    lines.append("  scan against the solid: %.0f%% within 0.15 mm, %.0f%% within 0.3 mm, median %.3f mm, %.2f%% beyond 1 mm" % (
+        100 * g["within"], 100 * g["within2"], g["median"], 100 * g["far"]))
+    for name, n in ops["numbers"].items():
+        lines.append("  %-14s %9.2f  %s" % (name, n["value"], "fitted to the scan" if name in free(ops) else
+                                            "fixed" if n["from"] == "scan" else "you said" if n["from"] == "user" else "assumed"))
+    lines.append(check.text(r["check"]))
+    lines += ["  " + s for s in r["skipped"]]
+    return "\n".join(lines)

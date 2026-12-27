@@ -196,7 +196,7 @@ everything below a picked set of surface points:
 | `scandalous/interfaces/` | One file per extension point: the contract an implementation meets |
 | `scandalous/scanning/` | While a scan runs: frames, markers, tracking, per-frame cleanup, the live view |
 | `scandalous/geometry/` | Clouds and meshes: cleaning, fusing, merging, meshing, segmenting |
-| `scandalous/cad/` | Scan to CAD: fitted surfaces, the description and its fit, the solid, STEP and script |
+| `scandalous/cad/` | Scan to CAD: fitted surfaces, the description and its fit, the operation list and its fit, the solid, STEP and script |
 | `scandalous/files/` | The scan file, its notes, the recordings |
 | `scandalous/ai/`, `scandalous/agent/` | Code that asks a model; the tools an agent calls, and the MCP server |
 | `plugins/` | Every implementation of every extension point, the scanner driver included |
@@ -221,7 +221,9 @@ A scan goes through the code in this order:
    (scan, cloud, mesh; mm) crosses between them, so one can be replaced without its neighbours changing.
 5. **The modeller** (`plugins/modellers/`) turns a scan and its notes into a CAD model. *By description* asks the AI
    model what the part is and fits that description to the scan (`scandalous/cad/describe/`); *by surface fitting*
-   fits planes, cylinders, cones, spheres and freeform patches with no model call (`scandalous/cad/surfaces.py`).
+   fits planes, cylinders, cones, spheres and freeform patches with no model call (`scandalous/cad/surfaces.py`);
+   *by operation list* fits a part written as CAD operations to the scan and checks it both ways
+   (`scandalous/cad/operations/`, [docs/operation-lists.md](docs/operation-lists.md)).
 6. **The exporter** (`plugins/exporters/`) writes the result: STEP, STL, a cadquery script that rebuilds the solid
    from named parameters, or a report.
 
