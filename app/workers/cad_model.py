@@ -108,6 +108,9 @@ def cad_report(r, notes=None):
                           "you can correct, choose 'By description (agent)' as the modeller and press Model again."]
         if notes:
             whole = [n for n in notes if n.at is None]
+            asks = [n for n in whole if n.kind == "question" and not n.said()]
+            if asks:
+                lines += ["", "About the whole part, the agent asks:"] + ["• " + n.text for n in asks]
             mine = [n for n in whole if n.said()]
             if mine:
                 lines += ["", "Your notes about the whole part:"] + [("✓ " if n.used else "• ") + n.said() for n in mine]

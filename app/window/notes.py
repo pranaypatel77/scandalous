@@ -297,7 +297,13 @@ class Notes:
             used = set(desc.get("_notes_used", []))
             for n in self.notes:
                 n.used = n.used or (n.id in used and bool(n.said()))
+        elif result.get("notes_used") is not None:                # a modeller that says which notes its model answers
+            for n in self.notes:
+                n.used = n.id in result["notes_used"] and bool(n.said())
         self.notes = [n for n in self.notes if n.said()]          # unanswered questions are asked again, or dropped
+        if desc is None:
+            for text, at in result.get("questions") or []:
+                self.notes.append(N.Note(N.next_id(self.notes), text, at, kind="question"))
         if desc is not None and result.get("frame") is not None:
             for text, at in N.questions(result, result["frame"]):
                 self.notes.append(N.Note(N.next_id(self.notes), text, at, kind="question"))

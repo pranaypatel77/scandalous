@@ -87,6 +87,17 @@ def test_the_agents_question_arrives_as_a_note_about_the_whole_part(win):
     assert win.PIN_HINT in win.agent.text()
 
 
+def test_a_modeller_that_says_which_notes_it_answered_has_those_ticked_and_no_others(win):
+    from scandalous.files import notes as NN
+    win.notes = [NN.Note(1, "the cut-out is round", at=(0.0, 0.0, 5.0), used=True), NN.Note(2, "there is a lid step"),
+                 NN.Note(3, "Is it threaded?", kind="question")]
+    win.take_answers({"notes_used": [2], "questions": [("How deep is the hole?", (1.0, 2.0, 3.0)), ("What is it for?", None)]})
+    by = {n.id: n for n in win.notes}
+    assert by[1].used is False and by[2].used is True and 3 not in by         # the old tick is not kept on trust
+    asked = [(n.text, n.at) for n in win.notes if n.kind == "question"]
+    assert asked == [("How deep is the hole?", (1.0, 2.0, 3.0)), ("What is it for?", None)]
+
+
 def test_a_click_on_the_model_pins_a_note_there_and_opens_its_card(win, hxmod):
     x, y = on_model(win, hxmod)
     win.on_view_click(x, y)

@@ -43,7 +43,7 @@ def to_board(shape, R, o):
     return shape.translate(cq.Vector(*o))
 
 
-def model(ops, P, log=None):
+def model(ops, P, log=None, keep_built=False):
     """An operation list and a scan's points P (board frame) -> dict: "solid" (board frame), "list" (with its fitted
     numbers), "check", "grade" (the same grade every modeller is read by), "skipped", "summary", "seconds"."""
     from scandalous.cad import describe as D
@@ -60,6 +60,8 @@ def model(ops, P, log=None):
     g = D.grade(board, P)
     out = {"solid": board, "list": f["list"], "check": c, "grade": g, "skipped": skipped,
            "seconds": round(time.time() - t0, 1)}
+    if keep_built:                                          # with its traced outlines read: what the solid is made from
+        out["built"] = f["built"]
     out["summary"] = summary(out)
     return out
 

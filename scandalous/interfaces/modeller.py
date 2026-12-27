@@ -24,11 +24,13 @@ class Result:
         scan_seen   the scan points the model was graded on (for the miss colours)
         summary     one line of text
         body, candidates, miss   the description modeller's working data; None for the others
+        notes_used  ids of the user's notes the model answers, when the modeller says (the window then ticks those
+                    and no others); None when it does not
     """
 
     def __init__(self, solid, report, match, questions, revisable,
                  V=None, F=None, points=None, frame=None, scan_seen=None,
-                 summary="", body=None, candidates=None, miss=None):
+                 summary="", body=None, candidates=None, miss=None, notes_used=None):
         self.solid = solid
         self.report = report
         self.match = match
@@ -43,6 +45,7 @@ class Result:
         self.body = body
         self.candidates = candidates
         self.miss = miss
+        self.notes_used = notes_used
 
     def as_dict(self):
         """The result as the plain dict the app reads, with the report's fit, grade and description at the top."""
@@ -61,6 +64,7 @@ class Result:
             "body": self.body,
             "candidates": self.candidates,
             "miss": self.miss,
+            "notes_used": self.notes_used,
         }
         if self.report:
             for k in ("fit", "grade", "description"):
