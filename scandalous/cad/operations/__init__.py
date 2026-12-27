@@ -8,17 +8,17 @@ the part (distance); one fitter sets every number that is from the scan (fit); o
 one check says what is left, both ways (check). None of them knows a shape, so a part the list can say needs no new
 code: a new outline or operation is added once, to distance and solid, and is fitted and checked like the rest.
 
-Who writes the list is a separate matter: a person, by hand, today."""
+Who writes the list is a separate matter: the AI model, from pictures of the scan (author, views), or a person."""
 import time
 
 import numpy as np
 
-from scandalous.cad.operations import check, distance, solid
+from scandalous.cad.operations import author, check, distance, solid, views
 from scandalous.cad.operations.fit import fit
 from scandalous.cad.operations.oplist import dump, free, load, normalise, number, values
 from scandalous.cad.operations.words import panel
 
-__all__ = ["check", "distance", "solid", "fit", "dump", "free", "load", "normalise", "number", "values",
+__all__ = ["author", "views", "check", "distance", "solid", "fit", "dump", "free", "load", "normalise", "number", "values",
            "part_frame", "to_board", "model", "summary", "panel", "ABOVE"]
 
 ABOVE = 1.5             # mm above the board below which points are the board, not the part (as the grade has it)
@@ -43,7 +43,7 @@ def to_board(shape, R, o):
     return shape.translate(cq.Vector(*o))
 
 
-def model(ops, P, log=None):
+def model(ops, P, log=None, keep_built=False):
     """An operation list and a scan's points P (board frame) -> dict: "solid" (board frame), "list" (with its fitted
     numbers), "check", "grade" (the same grade every modeller is read by), "skipped", "summary", "seconds"."""
     from scandalous.cad import describe as D
@@ -60,6 +60,8 @@ def model(ops, P, log=None):
     g = D.grade(board, P)
     out = {"solid": board, "list": f["list"], "check": c, "grade": g, "skipped": skipped,
            "seconds": round(time.time() - t0, 1)}
+    if keep_built:                                          # with its traced outlines read: what the solid is made from
+        out["built"] = f["built"]
     out["summary"] = summary(out)
     return out
 

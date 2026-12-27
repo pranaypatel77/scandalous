@@ -62,7 +62,7 @@ def win(qapp, hxmod, tmp_path, monkeypatch):
 def test_the_modeller_point_has_its_built_ins():
     entries = {e["name"]: e for e in ext.list_implementations("modeller", settings={})}
     assert list(entries) == ["description", "surfaces", "operations"] and entries["description"]["chosen"]
-    assert entries["operations"] == {"name": "operations", "display": "By operation list", "version": "0.1",
+    assert entries["operations"] == {"name": "operations", "display": "By operation list", "version": "0.2",
                                      "source": "folder", "chosen": False, "broken": None}
     for name, shown in (("description", "By description (agent)"), ("surfaces", "By surface fitting")):
         assert entries[name] == {"name": name, "display": shown, "version": "1.0", "source": "folder",

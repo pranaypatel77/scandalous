@@ -73,14 +73,17 @@ def panel(r, list_file="the operation list"):
     """The text shown beside the model."""
     ops, g = r["list"], r["grade"]
     known = values(ops)
-    out = [ops.get("part", "Part").capitalize(), "",
-           "%.0f%% of the scan is within 0.3 mm of this model; the typical miss is %.2f mm." % (100 * g["within2"], g["median"]),
-           "", "TO CHECK"]
-    check = to_check(r)
+    out = [ops.get("part", "Part").capitalize(), ""]
+    if ops.get("seen"):
+        out += [ops["seen"], ""]
+    out += ["%.0f%% of the scan is within 0.3 mm of this model; the typical miss is %.2f mm." % (100 * g["within2"], g["median"]),
+            "", "TO CHECK"]
+    check = to_check(r) + ["Not in the model, because these operations cannot say it yet: %s." % s for s in ops.get("left_out", [])]
     out += ["• " + s for s in check] or ["Nothing: the scan is explained everywhere, and the model has nothing the scan did not see."]
     out += ["", "HOW IT IS BUILT"]
     out += ["%d. %s" % (i + 1, operation_words(op, known)) for i, op in enumerate(ops["operations"])]
     out += ["", "TO CHANGE IT",
-            "Edit %s beside the scan and press Model again: about a minute, no AI call. Every fitted number is in the "
-            "_cad.json file saved with the model." % list_file]
+            "Say what is wrong in the box below, or paint a note on the model, and press Update model: the list is "
+            "rewritten with it. Model fits the saved list again with no AI call; delete %s beside the scan to have it "
+            "written afresh. Every fitted number is in the _cad.json file saved with the model." % list_file]
     return "\n".join(out)

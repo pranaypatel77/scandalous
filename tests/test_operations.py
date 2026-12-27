@@ -104,7 +104,7 @@ def test_the_card_beside_the_model_says_what_to_check_how_it_is_built_and_how_to
     assert re.search(r"1\. floor: rectangle (60\.0|59\.9) × (40\.0|39\.9), corners [45]\.\d, 3\.0 high\n", built)
     assert re.search(r"3\. wall inside, cut: rectangle 5[56]\.\d × 3[56]\.\d, corners [23]\.\d\n", built)   # a cut: no length
     assert re.search(r"6\. divider cut-out, cut: U (10\.0|9\.9) wide\n", built)
-    assert "Edit tray_operations.json beside the scan and press Model again" in change
+    assert "press Update model" in change and "delete tray_operations.json beside the scan" in change
     assert "fitted to the scan" not in text                                    # the numbers by name are in the file
     whole = OP.model(tray_list(dict(TRUE)), scanned)
     assert re.search(r"8\. posts: 4 × circle of diameter 6\.0, 15\.0 high\n", OP.panel(whole))
@@ -206,18 +206,15 @@ def plate_scan(tmp_path, name="plate"):
 def test_the_modeller_fits_the_list_beside_the_scan_and_says_when_there_is_none(tmp_path):
     from scandalous.interfaces import modeller
     m = modeller.modes()["operations"]
-    assert m.name == "By operation list" and not m.revisable
+    assert m.name == "By operation list" and m.revisable
     P, base = plate_scan(tmp_path)
     r = m.model({"points": P, "board": BOARD, "base": base}).as_dict()
     assert r["match"]["within2"] > 0.97 and r["solid"].isValid() and len(r["V"]) and r["questions"] == []
     assert abs(r["report"]["operations"]["numbers"]["W"]["value"] - 40.0) < 0.1
     json.dumps(r["report"])                                                    # the worker saves it as BASE_cad.json
-    assert r["report"]["panel"].startswith("Plate\n") and "Edit plate_operations.json beside the scan" in r["report"]["panel"]
+    assert r["report"]["panel"].startswith("Plate\n") and "delete plate_operations.json beside the scan" in r["report"]["panel"]
+    assert r["notes_used"] == [] and r["revisable"] is True
     assert any("fitted to the scan" in line for line in r["report"]["measured"])
-    with pytest.raises(ValueError, match="other_operations.json"):
-        m.model({"points": P, "board": BOARD, "base": str(tmp_path / "other")})
-    with pytest.raises(ValueError, match="no operation list"):
-        m.model({"points": P, "board": BOARD})
 
 
 def test_the_worker_tells_a_modeller_where_the_scans_files_are(tmp_path):
