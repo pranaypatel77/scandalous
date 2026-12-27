@@ -8,17 +8,17 @@ the part (distance); one fitter sets every number that is from the scan (fit); o
 one check says what is left, both ways (check). None of them knows a shape, so a part the list can say needs no new
 code: a new outline or operation is added once, to distance and solid, and is fitted and checked like the rest.
 
-Who writes the list is a separate matter: a person, by hand, today."""
+Who writes the list is a separate matter: the AI model, from pictures of the scan (author, views), or a person."""
 import time
 
 import numpy as np
 
-from scandalous.cad.operations import check, distance, solid
+from scandalous.cad.operations import author, check, distance, solid, views
 from scandalous.cad.operations.fit import fit
 from scandalous.cad.operations.oplist import dump, free, load, normalise, number, values
 from scandalous.cad.operations.words import panel
 
-__all__ = ["check", "distance", "solid", "fit", "dump", "free", "load", "normalise", "number", "values",
+__all__ = ["author", "views", "check", "distance", "solid", "fit", "dump", "free", "load", "normalise", "number", "values",
            "part_frame", "to_board", "model", "summary", "panel", "ABOVE"]
 
 ABOVE = 1.5             # mm above the board below which points are the board, not the part (as the grade has it)

@@ -222,7 +222,7 @@ A scan goes through the code in this order:
 5. **The modeller** (`plugins/modellers/`) turns a scan and its notes into a CAD model. *By description* asks the AI
    model what the part is and fits that description to the scan (`scandalous/cad/describe/`); *by surface fitting*
    fits planes, cylinders, cones, spheres and freeform patches with no model call (`scandalous/cad/surfaces.py`);
-   *by operation list* fits a part written as CAD operations to the scan and checks it both ways
+   *by operation list* has the AI model write the part as CAD operations, fits them to the scan and checks it both ways
    (`scandalous/cad/operations/`, [docs/operation-lists.md](docs/operation-lists.md)).
 6. **The exporter** (`plugins/exporters/`) writes the result: STEP, STL, a cadquery script that rebuilds the solid
    from named parameters, or a report.

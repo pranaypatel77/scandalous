@@ -10,9 +10,21 @@ the same operation with a different outline, and the fitter, the builder and the
 
 ## Where the list is
 
-Beside the scan, as `NAME_operations.json` (for `NAME.scandalous`). It is written by hand for now. Choose *By operation
-list* on the Settings window's Components page and press Model. `make cad-regress` fits every scan that has a list and
-shows it in a second table, next to the description modeller's row for the same scan.
+Beside the scan, as `NAME_operations.json` (for `NAME.scandalous`). Choose *By operation list* on the Settings window's
+Components page and press Model.
+
+- **No list yet:** the AI model writes one (`scandalous/cad/operations/author.py`). It is shown the scan in pictures
+  with a millimetre grid in the list's frame (from above by height, see-through from the front and the side, and thin
+  slices level and upright: `views.py`), the heights of the scan's flat faces, and the user's notes with their places.
+  Its list is fitted and checked; what the check found goes back to it once, with its part drawn over the slices, and
+  the better of the two lists is kept and saved. A list that cannot be read or built goes back once with the reason.
+- **A list is there:** Model fits it again with no AI call, so a list edited by hand is used as it is. Delete the file
+  to have it written afresh.
+- **Update model**, or a note not yet answered: the AI rewrites the list with what the user said.
+
+A note with a place counts as answered only when the operation the AI names for it lies within 3 mm of that place;
+the AI's word alone is not taken. `make cad-regress` fits every scan that has a list (no AI call) and shows it in a
+second table, next to the description modeller's row for the same scan.
 
 ## The frame
 
@@ -82,5 +94,5 @@ within 0.3 mm), so read the places.
 
 ## Not there yet
 
-Revolved shapes (domes, dimples), rounds and chamfers on edges, and patterns other than `mirror` and `at`. A model
-writing the list, and a note counting as answered only when the solid changed where it was painted, come next.
+Revolved shapes (domes, dimples), rounds and chamfers on edges, and patterns other than `mirror` and `at`. The AI
+names what it had to leave out for these reasons, and the card beside the model lists it.
