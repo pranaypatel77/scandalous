@@ -93,7 +93,8 @@ def test_a_modeller_that_says_which_notes_it_answered_has_those_ticked_and_no_ot
                  NN.Note(3, "Is it threaded?", kind="question")]
     win.take_answers({"notes_used": [2], "questions": [("How deep is the hole?", (1.0, 2.0, 3.0)), ("What is it for?", None)]})
     by = {n.id: n for n in win.notes}
-    assert by[1].used is False and by[2].used is True and 3 not in by         # the old tick is not kept on trust
+    assert by[1].used is False and by[2].used is True                         # the old tick is not kept on trust
+    assert "Is it threaded?" not in [n.text for n in win.notes]               # a question nobody answered is dropped
     asked = [(n.text, n.at) for n in win.notes if n.kind == "question"]
     assert asked == [("How deep is the hole?", (1.0, 2.0, 3.0)), ("What is it for?", None)]
 
