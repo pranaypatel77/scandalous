@@ -94,14 +94,16 @@ class CadModelWorker(Job):
 def cad_report(r, notes=None):
     """What the user reads under the CAD model: what the agent saw, how well the model matches, what it asks.
     With `notes` (the window's), only what is about the whole part is listed: the rest is pinned on the model.
-    A modeller that does not produce a description (e.g. surface fitting) shows its summary and match instead."""
+    A modeller that does not produce a description (e.g. surface fitting) shows its summary and match instead, or
+    the text it gives for this card (its report's "panel")."""
     d = r.get("description")
     if d is None:
         # Surface-fitting modeller: no description, no agent, no questions.
         g = r.get("grade") or r.get("match", {})
-        lines = [r.get("summary", ""), "",
-                 "%.0f%% of the scan is within 0.3 mm of this model." % (100 * g.get("within2", 0.0))]
-        if not r.get("revisable", True):
+        panel = (r.get("report") or {}).get("panel")       # a modeller's own words for this card, shown as they are
+        lines = [panel] if panel else [r.get("summary", ""), "",
+                                       "%.0f%% of the scan is within 0.3 mm of this model." % (100 * g.get("within2", 0.0))]
+        if not panel and not r.get("revisable", True):
             lines += ["", "This modeller writes no description and cannot be corrected in words. For a described model "
                           "you can correct, choose 'By description (agent)' as the modeller and press Model again."]
         if notes:

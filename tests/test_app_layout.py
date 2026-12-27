@@ -235,6 +235,22 @@ def test_the_notes_card_sits_under_the_cameras_clear_of_the_bar(win, hxmod):
     assert card.right() <= win.bench.width() and QtCore.QRect(card).intersects(win.bar.geometry()) is False
 
 
+def test_a_report_longer_than_the_card_has_room_for_scrolls_inside_it(win, hxmod):
+    win.cad_text.setText("\n".join("%d. an operation of the part, said in a line of some length" % i for i in range(120)))
+    win.cad_text.setVisible(True)
+    for w in (win.cad_box, win.cad_update_btn):
+        w.setVisible(False)
+    win.cad_card.setVisible(True)
+    win.place()
+    card = win.cad_card.geometry()
+    assert card.top() > win.pips.geometry().bottom() and card.bottom() < win.agent.y()        # still clear of the bar
+    assert win.cad_text.height() > win.cad_scroll.viewport().height() > 100                   # all of it is there to scroll to
+    assert win.cad_scroll.verticalScrollBar().maximum() > 0
+    win.cad_text.setText("A die.")                                                           # a short one: no taller than it needs
+    win.place()
+    assert win.cad_card.height() < 80 and win.cad_scroll.verticalScrollBar().maximum() == 0
+
+
 def test_a_spot_is_confirmed_by_crossings_seconds_apart_at_the_full_frame_rate(win, hxmod):
     """The gap between crossings that count is in the frames a scan gets through: 40, 1.4 s at 30 a second."""
     P = np.tile([[1.0, 2.0, 3.0]], (4, 1)).astype(np.float32)

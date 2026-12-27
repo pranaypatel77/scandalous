@@ -16,9 +16,10 @@ import numpy as np
 from scandalous.cad.operations import check, distance, solid
 from scandalous.cad.operations.fit import fit
 from scandalous.cad.operations.oplist import dump, free, load, normalise, number, values
+from scandalous.cad.operations.words import panel
 
 __all__ = ["check", "distance", "solid", "fit", "dump", "free", "load", "normalise", "number", "values",
-           "part_frame", "to_board", "model", "summary", "ABOVE"]
+           "part_frame", "to_board", "model", "summary", "panel", "ABOVE"]
 
 ABOVE = 1.5             # mm above the board below which points are the board, not the part (as the grade has it)
 

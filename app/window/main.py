@@ -298,7 +298,18 @@ class Main(Fit, Scanning, Thumbs, Notes, Cloud, Model, Files, Series, Components
             "QPlainTextEdit{background:#17171a;color:#f0f0f0;border:1px solid #55555e;border-radius:6px;padding:4px}"
             "QPushButton{font-weight:bold;padding:8px;border-radius:8px;background:#1f5fa8;color:white;border:none}"
             "QPushButton:disabled{color:#888;background:#2c2c31}")
-        for w in (self.cad_text, self.cad_box, self.cad_update_btn):
+        self.cad_scroll = QtWidgets.QScrollArea()           # a long report scrolls inside the card
+        self.cad_scroll.setWidgetResizable(True); self.cad_scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.cad_scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        self.cad_scroll.setStyleSheet("QScrollArea,QScrollArea>QWidget>QWidget{background:transparent}"
+                                      "QScrollBar:vertical{background:transparent;width:8px;margin:0}"
+                                      "QScrollBar::handle:vertical{background:#6a6a74;border-radius:4px;min-height:24px}"
+                                      "QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}")
+        self.cad_text.setAlignment(QtCore.Qt.AlignTop | QtCore.Qt.AlignLeft)
+        self.cad_scroll.setWidget(self.cad_text)
+        self.cad_text.setAutoFillBackground(False)          # a scroll area shows what it is given, and fills behind it
+        self.cad_text.setVisible(False)
+        for w in (self.cad_scroll, self.cad_box, self.cad_update_btn):
             card.addWidget(w)
         self.cad_card.setVisible(False)
         # notes pinned on the model: a balloon on a thin line to a dot on the surface; one card open at a time

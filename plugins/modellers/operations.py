@@ -31,7 +31,9 @@ class OperationsModeller(Modeller):
         V, F = D.mesh(r["solid"])
         return Result(
             solid=r["solid"],
-            report={"operations": r["list"], "check": r["check"], "grade": match, "skipped": r["skipped"]},
+            report={"operations": r["list"], "check": r["check"], "grade": match, "skipped": r["skipped"],
+                    "measured": r["summary"].splitlines(),         # every number by name, the check by operation
+                    "panel": OP.panel(r, os.path.basename(path))},  # what the window shows beside the model
             match=match,
             questions=[],
             revisable=False,
