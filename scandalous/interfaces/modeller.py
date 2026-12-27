@@ -14,7 +14,8 @@ class Result:
     """What a modeller returns.
 
         solid       cadquery Shape or OCP TopoDS_Shape
-        report      dict of what was modelled (surfaces, dimensions, fit, grade, description, ...)
+        report      dict of what was modelled (surfaces, dimensions, fit, grade, description, ...). Its "panel",
+                    when given, is the text the window shows beside the model in place of the summary
         match       dict with at least "within2": the share of scan points within twice the tolerance of the solid
         questions   [(text, point | None)] the modeller asks the user
         revisable   whether the model can be revised with words

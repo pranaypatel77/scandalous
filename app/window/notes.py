@@ -45,10 +45,19 @@ class Notes:
         self.lap_pips.move(m + (288 if not self.options_panel.isHidden() else 0), top); self.lap_pips.raise_()
         cw = 320
         ctop = m if self.pips.isHidden() else self.pips.y() + self.pips.height() + 8
-        self.cad_card.setFixedWidth(cw); self.cad_card.adjustSize()
-        need = self.cad_card.layout().totalHeightForWidth(cw)      # the wrapped text's real height at this width
-        self.cad_card.setGeometry(W - cw - m, ctop, cw, min(max(need, self.cad_card.sizeHint().height()),
-                                                            max(120, self.agent.y() - ctop - 8)))
+        # the card is as tall as its text needs, up to the room there is; past that the text scrolls inside it
+        lay = self.cad_card.layout(); edge = lay.contentsMargins()
+        below = [w for w in (self.cad_box, self.cad_update_btn) if not w.isHidden()]
+        other = edge.top() + edge.bottom() + sum(w.sizeHint().height() + lay.spacing() for w in below)
+        room = max(120, self.agent.y() - ctop - 8)
+        inner = cw - edge.left() - edge.right()
+        text = self.cad_text.heightForWidth(inner)
+        if text > room - other:                                    # it will scroll: the bar takes some of its width
+            text = self.cad_text.heightForWidth(inner - 10)
+        self.cad_scroll.setVisible(not self.cad_text.isHidden())
+        self.cad_scroll.setFixedHeight(max(20, min(text, room - other)))
+        self.cad_card.setFixedWidth(cw)
+        self.cad_card.setGeometry(W - cw - m, ctop, cw, other + (self.cad_scroll.height() if not self.cad_text.isHidden() else 0))
         self.cad_card.raise_()
         self.leaders.setGeometry(0, 0, W, H)
         self.axis_mark.move(W - self.axis_mark.width() - m, H - self.axis_mark.height() - m - t); self.axis_mark.raise_()

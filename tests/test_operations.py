@@ -89,6 +89,31 @@ def test_one_fitter_sets_every_number_of_a_tray_and_the_solid_matches_its_scan(s
     json.dumps(r["list"]), json.dumps(r["check"])                              # both are saved beside the scan
 
 
+def test_the_card_beside_the_model_says_what_to_check_how_it_is_built_and_how_to_change_it(scanned):
+    from app.workers.cad_model import cad_report
+    ops = tray_list(dict(TRUE), leave_out=("posts", "holes"))
+    ops["numbers"]["div_t"] = {"value": 1.6, "from": "assumed"}
+    r = OP.model(ops, scanned)
+    text = OP.panel(r, "tray_operations.json")
+    head, check, built, change = (text.split(k)[i] for k, i in (("TO CHECK", 0), ("TO CHECK", 1), ("HOW IT IS BUILT", 1), ("TO CHANGE IT", 1)))
+    assert head.startswith("Tray\n") and "of the scan is within 0.3 mm of this model" in head
+    check = check.split("HOW IT IS BUILT")[0]
+    assert "• div_t = 1.6 is assumed, not measured (used by: divider, divider cut-out)" in check
+    assert check.count("mm outside the model next to") == 4 and "something there is not in the list" in check   # the posts
+    import re
+    assert re.search(r"1\. floor: rectangle (60\.0|59\.9) × (40\.0|39\.9), corners [45]\.\d, 3\.0 high\n", built)
+    assert re.search(r"3\. wall inside, cut: rectangle 5[56]\.\d × 3[56]\.\d, corners [23]\.\d\n", built)   # a cut: no length
+    assert re.search(r"6\. divider cut-out, cut: U (10\.0|9\.9) wide\n", built)
+    assert "Edit tray_operations.json beside the scan and press Model again" in change
+    assert "fitted to the scan" not in text                                    # the numbers by name are in the file
+    whole = OP.model(tray_list(dict(TRUE)), scanned)
+    assert re.search(r"8\. posts: 4 × circle of diameter 6\.0, 15\.0 high\n", OP.panel(whole))
+    assert "TO CHECK\nNothing: the scan is explained everywhere" in OP.panel(whole)
+    # the window shows a modeller's own text for the card as it is, with no line about another modeller
+    shown = cad_report({"revisable": False, "summary": "x", "match": {"within2": 0.9}, "report": {"panel": text}})
+    assert shown == text and "By description" not in shown
+
+
 def checked(scanned, ops):
     """A list as it stands (nothing fitted) against the scan: its check."""
     R_, o = OP.part_frame(scanned)
@@ -187,6 +212,8 @@ def test_the_modeller_fits_the_list_beside_the_scan_and_says_when_there_is_none(
     assert r["match"]["within2"] > 0.97 and r["solid"].isValid() and len(r["V"]) and r["questions"] == []
     assert abs(r["report"]["operations"]["numbers"]["W"]["value"] - 40.0) < 0.1
     json.dumps(r["report"])                                                    # the worker saves it as BASE_cad.json
+    assert r["report"]["panel"].startswith("Plate\n") and "Edit plate_operations.json beside the scan" in r["report"]["panel"]
+    assert any("fitted to the scan" in line for line in r["report"]["measured"])
     with pytest.raises(ValueError, match="other_operations.json"):
         m.model({"points": P, "board": BOARD, "base": str(tmp_path / "other")})
     with pytest.raises(ValueError, match="no operation list"):
