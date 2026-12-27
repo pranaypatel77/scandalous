@@ -307,6 +307,8 @@ class Main(Fit, Scanning, Thumbs, Notes, Cloud, Model, Files, Series, Components
                                       "QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}")
         self.cad_text.setAlignment(QtCore.Qt.AlignTop | QtCore.Qt.AlignLeft)
         self.cad_scroll.setWidget(self.cad_text)
+        self.cad_text.setAutoFillBackground(False)          # a scroll area shows what it is given, and fills behind it
+        self.cad_text.setVisible(False)
         for w in (self.cad_scroll, self.cad_box, self.cad_update_btn):
             card.addWidget(w)
         self.cad_card.setVisible(False)
