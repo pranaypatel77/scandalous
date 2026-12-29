@@ -15,9 +15,10 @@ import sys  # noqa: F401
 import threading  # noqa: F401
 import time  # noqa: F401
 
-import numpy as np  # noqa: F401
-from PySide6 import QtCore, QtGui, QtWidgets  # noqa: F401
-import pyqtgraph.opengl as gl  # noqa: F401
+os.environ.setdefault("NUMPY_MADVISE_HUGEPAGE", "0")       # before numpy loads: see scandalous/__init__.py
+import numpy as np  # noqa: E402,F401
+from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402,F401
+import pyqtgraph.opengl as gl  # noqa: E402,F401
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from scandalous.scanning.frames import FRAME_BYTES, FrameKind, split_frame, stereo_left_right  # noqa: E402,F401
