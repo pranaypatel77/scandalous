@@ -162,6 +162,28 @@ def test_a_traced_outline_is_carried_into_what_it_stands_on_and_its_arch_stays_o
     assert np.array(O.trace(u[keep], v[keep]))[:, 1].min() == pytest.approx(1.0, abs=0.5)
 
 
+def test_a_traced_outline_runs_through_the_middle_of_the_scans_scatter_not_round_it():
+    """A scan whose passes do not sit on one another shows a wall as a band, with strays beyond it. The outline is
+    the wall, not the outermost point."""
+    from scandalous.cad.operations import outlines as O
+    rng = np.random.default_rng(1)
+    t = rng.uniform(0, 1, 40000)
+    side = rng.integers(0, 4, 40000)
+    u = np.where(side == 0, -30 + 60 * t, np.where(side == 1, 30, np.where(side == 2, 30 - 60 * t, -30)))
+    v = np.where(side == 0, -20, np.where(side == 1, -20 + 40 * t, np.where(side == 2, 20, 20 - 40 * t)))
+    n = rng.normal(0, 0.35, (2, 40000))                                         # a band about a millimetre thick
+    stray = rng.random(40000) < 0.02
+    n[:, stray] *= 4                                                            # and a haze beyond it
+    def off(p):                                                                 # how far outside the true wall the
+        p = np.array(p)                                                         # outline runs, along its whole length
+        q = np.concatenate([np.linspace(p[i], p[(i + 1) % len(p)], 50) for i in range(len(p))])
+        return np.maximum(np.abs(q[:, 0]) - 30, np.abs(q[:, 1]) - 20)
+    d = off(O.trace(u + n[0], v + n[1]))
+    assert abs(np.median(d)) < 0.15                                             # round the scatter it was 0.9 mm out
+    assert np.percentile(np.abs(d), 90) < 0.4
+    assert abs(np.median(off(O.trace(u, v)))) < 0.15                            # and a clean scan is traced as before
+
+
 def test_numbers_are_shared_and_related_and_nothing_else_is_run():
     known = {"post_h": 15.0, "T": 3.0}
     assert OP.number("T + post_h / 2", known) == 10.5 and OP.number(4, known) == 4.0
