@@ -18,6 +18,10 @@ from scandalous.cad.operations.oplist import number
 
 CELL = 0.4              # mm: the cell a traced outline is read on
 TRACE = 0.25            # mm: a traced outline is straightened to within this
+FEW = 0.05              # a cell with fewer points than this share of a well-filled cell's is not part of the outline
+EDGE = 1.5              # mm: scan points this near the traced cells' edge are that edge's own, not a face inside it
+FINER = 4               # the outline is drawn on a grid this many times finer than the cells it was read on
+SAMPLE = 200_000        # points the edge's place is read from
 MANY = 24               # corners: an outline of more points than this is measured from a map of it, not edge by edge
 FINE = 0.1              # mm: the cell of that map (it is read between cells, so it is good to a few hundredths)
 MARGIN = 5.0            # mm: how far round the outline the map reaches; further out the distance is only roughly right
@@ -132,9 +136,29 @@ def sketch(k, extra):
     return cq.Sketch().polygon([tuple(q) for q in k[1]] + [tuple(k[1][0])])
 
 
+def _edge_level(d, bin_=0.1):
+    """Where the surface is, as a level of the traced cells' distance field, from the scan points' own distances d
+    (negative inside). Two cases look different: an edge seen end-on is a ridge of points (a wall's face, seen from
+    above), and the surface is the ridge's middle; a face seen flat-on is a plain of points that stops, and the
+    surface is where the plain falls to half its height."""
+    n = np.histogram(d, np.arange(-2 * EDGE, EDGE + bin_ / 2, bin_))[0].astype(float)
+    mid = np.arange(-2 * EDGE, EDGE, bin_)[:len(n)] + bin_ / 2
+    band = np.abs(mid) < EDGE
+    if n[band].sum() < 50:
+        return 0.0
+    plain = float(np.median(n[mid < -EDGE]))                                   # what a face seen flat-on leaves everywhere
+    top = int(np.argmax(np.where(band, n, 0)))
+    if n[top] > 3 * max(plain, 1.0):                                           # a ridge: its middle, the plain taken off
+        near = np.abs(mid - mid[top]) < 0.45
+        w = np.clip(n[near] - plain, 0, None)
+        return float((w * mid[near]).sum() / w.sum())
+    full = np.flatnonzero(band & (n >= 0.5 * plain))
+    return float(mid[full[-1]] + bin_ / 2) if len(full) else 0.0
+
+
 def trace(u, v, cell=CELL, tol=TRACE, into=0.0):
     """The outline of points seen square to (u, v) -> a closed outline [[u, v], ...]. Gaps between scan lines are
-    closed and only the largest piece is kept. into: where the outline reaches its lowest edge (it stands on
+    closed, only the largest piece is kept, and the outline runs through the middle of the scan's scatter, not round it. into: where the outline reaches its lowest edge (it stands on
     something the limits left out) it is carried that far further down, so the two join; an arch above stays open."""
     import cv2
     from scipy import ndimage
@@ -145,7 +169,8 @@ def trace(u, v, cell=CELL, tol=TRACE, into=0.0):
     count = np.zeros(size, np.int32)
     ij = np.floor((np.c_[u, v] - lo) / cell).astype(int)
     np.add.at(count, (ij[:, 0], ij[:, 1]), 1)
-    m = ndimage.binary_closing(np.pad(count > 0, 6), iterations=3)[6:-6, 6:-6]
+    few = FEW * np.percentile(count[count > 0], 90)                            # a cell with far fewer points than the
+    m = ndimage.binary_closing(np.pad(count > few, 6), iterations=3)[6:-6, 6:-6]   # rest holds strays, not the part
     lab, n = ndimage.label(m)
     if n > 1:
         m = lab == 1 + int(np.argmax(ndimage.sum(m, lab, range(1, n + 1))))
@@ -156,8 +181,18 @@ def trace(u, v, cell=CELL, tol=TRACE, into=0.0):
         m = np.pad(m, ((0, 0), (int(np.ceil(into / cell)), 0)))
         m[feet, low.min():int(np.ceil(into / cell)) + low.min() + 1] = True
         lo = lo - [0, np.ceil(into / cell) * cell]
-    cs, _ = cv2.findContours(m.T.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    p = cv2.approxPolyDP(max(cs, key=len), tol / cell, True).reshape(-1, 2).astype(float)
+    # The filled cells reach to the outermost stray point, so their edge lies outside the surface by half the
+    # scan's scatter (half a millimetre on a scan whose passes do not sit on one another). The outline is put where
+    # the points are: at the level of the cells' distance field that the edge's points have in the middle.
+    sd = np.where(m, 0.5 - ndimage.distance_transform_edt(m), ndimage.distance_transform_edt(~m) - 0.5) * cell
+    step = max(len(u) // SAMPLE, 1)
+    d = ndimage.map_coordinates(sd, ((np.c_[u, v][::step] - lo) / cell - 0.5).T, order=1, mode="nearest")
+    shift = _edge_level(d)
+    fine = cv2.resize(sd.T.astype(np.float32), None, fx=FINER, fy=FINER, interpolation=cv2.INTER_LINEAR)
+    cs, _ = cv2.findContours((fine <= shift).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if not cs:
+        raise ValueError("no outline could be traced")
+    p = cv2.approxPolyDP(max(cs, key=len), tol * FINER / cell, True).reshape(-1, 2).astype(float)
     if len(p) < 3:
         raise ValueError("no outline could be traced")
-    return ((p + 0.5) * cell + lo).round(3).tolist()
+    return ((p + 0.5) / FINER * cell + lo).round(3).tolist()
