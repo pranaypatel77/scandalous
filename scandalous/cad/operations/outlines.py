@@ -70,6 +70,67 @@ def _points(u, v, pts):
     return np.where(inside, -d, d)
 
 
+def _section(V, F, w, lo, size, cell):
+    """Where a closed mesh is solid on the plane at height w -> cells (size) from corner lo. V: its corners as
+    (u, v, w); F: its triangles."""
+    import cv2
+    d = V[:, 2] - w
+    d[d == 0] = 1e-9
+    up = d > 0
+    T = F[up[F].any(1) & ~up[F].all(1)]
+    if not len(T):
+        return np.zeros(size, bool)
+    a, b = T[:, [0, 1, 2]], T[:, [1, 2, 0]]                                    # each triangle's three edges
+    cross = up[a] != up[b]
+    t = d[a] / np.where(cross, d[a] - d[b], 1.0)
+    at = V[a][:, :, :2] + (V[b] - V[a])[:, :, :2] * t[:, :, None]              # where each edge meets the plane
+    two = np.argsort(~cross, axis=1, kind="stable")[:, :2]                     # the two edges that do
+    seg = np.take_along_axis(at, two[:, :, None], axis=1)
+    img = np.zeros((size[1] + 2, size[0] + 2), np.uint8)                        # a free rim, so outside is one piece
+    cv2.polylines(img, list(np.round((seg - lo) / cell).astype(np.int32) + 1), False, 1)
+    out = img.copy()
+    cv2.floodFill(out, None, (0, 0), 2)
+    return (out != 2)[1:-1, 1:-1].T
+
+
+def section(V, F, levels, box, cell=FINE, tol=TRACE, into=0.0):
+    """The outline of a closed mesh where it is cut square to its third axis -> a closed outline [[u, v], ...], or
+    None when the mesh is not closed there. The scan's own points only give an outline where they go all the way
+    round; a face that was not scanned, or one that runs into the rest of the part, leaves a shell with no inside.
+    The mesh has an inside everywhere. V: corners as (u, v, w); levels: the heights w to cut at (what is solid at
+    any of them is taken: the part as it is seen along the push, as the points' own outline is); box: ((u0, v0), (u1, v1)), the
+    part of the cut that is this outline's."""
+    import cv2
+    from scipy import ndimage
+    V = np.asarray(V, float)
+    lo = V[:, :2].min(0) - 4 * cell                                            # the whole cut is drawn, so that what
+    size = np.ceil((V[:, :2].max(0) + 4 * cell - lo) / cell).astype(int)       # is outside it is known
+    votes = sum(_section(V, F, w, lo, size, cell).astype(np.int16) for w in levels)
+    i0 = np.clip(np.floor((np.asarray(box[0]) - lo) / cell).astype(int), 0, size)
+    i1 = np.clip(np.ceil((np.asarray(box[1]) - lo) / cell).astype(int), 0, size)
+    m = (votes > 0)[i0[0]:i1[0], i0[1]:i1[1]]
+    lo = lo + i0 * cell
+    lab, n = ndimage.label(m)
+    if n > 1:
+        m = lab == 1 + int(np.argmax(ndimage.sum(m, lab, range(1, n + 1))))
+    if m.sum() * cell * cell < 1.0:
+        return None
+    m = ndimage.binary_fill_holes(m)
+    if into > 0:
+        low = np.where(m.any(1), m.argmax(1), m.shape[1])
+        feet = low <= low.min() + 2
+        k = int(np.ceil(into / cell))
+        m = np.pad(m, ((0, 0), (k, 0)))
+        m[feet, low.min():k + low.min() + 1] = True
+        lo = lo - [0, k * cell]
+    m = np.pad(m, 1)
+    cs, _ = cv2.findContours(m.T.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    p = cv2.approxPolyDP(max(cs, key=len), tol / cell, True).reshape(-1, 2).astype(float)
+    if len(p) < 3:
+        return None
+    return ((p - 0.5) * cell + lo).round(3).tolist()
+
+
 @functools.lru_cache(maxsize=16)
 def _map(pts):
     """A long outline as a map of signed distance: -> (corner of the map, cell, the map). A traced outline has
@@ -158,7 +219,8 @@ def _edge_level(d, bin_=0.1):
 
 def trace(u, v, cell=CELL, tol=TRACE, into=0.0):
     """The outline of points seen square to (u, v) -> a closed outline [[u, v], ...]. Gaps between scan lines are
-    closed, only the largest piece is kept, and the outline runs through the middle of the scan's scatter, not round it. into: where the outline reaches its lowest edge (it stands on
+    closed, only the largest piece is kept, and the outline runs through the middle of the scan's scatter, not
+    round it. into: where the outline reaches its lowest edge (it stands on
     something the limits left out) it is carried that far further down, so the two join; an arch above stays open."""
     import cv2
     from scipy import ndimage

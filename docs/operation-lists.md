@@ -77,7 +77,7 @@ off are pulled in, values several millimetres off can settle wrongly. No number 
 | `u` | `[cu, bottom, width, top]`: a slot with a half round at the bottom, open towards `top` |
 | `offset` | `[outline, d]`: another outline moved out by `d` (in by `-d`) |
 | `points` | `[[u, v], ...]`: any closed outline |
-| `traced` | `{"z": [lo, hi]}` (and `x`, `y`): the scan's own outline, seen square to the plane, of the points within those limits. For a shape no simple outline says. `"into": d` carries its lowest edge `d` further down, so a shape traced from just above what it stands on joins it. |
+| `traced` | `{"z": [lo, hi]}` (and `x`, `y`): the scan's own outline, seen square to the plane, of the points within those limits. For a shape no simple outline says. `"into": d` carries its lowest edge `d` further down, so a shape traced from just above what it stands on joins it. When the scan has its mesh, the outline is the closed mesh cut there (solid at any depth along the push, within the points those limits keep), so the shape is solid where a side was not scanned or runs into the rest of the part; without a mesh it is the outline the points themselves make. |
 
 ## What comes back
 

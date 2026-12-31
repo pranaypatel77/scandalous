@@ -324,7 +324,7 @@ def _provider(provider):
     return provider
 
 
-def _fitted(provider, Q, P, said, earlier, record, log):
+def _fitted(provider, Q, P, said, earlier, record, log, mesh=None):
     """Ask for a list and fit it; a list that cannot be read, fitted or built goes back once with the reason."""
     from scandalous.cad import operations as OP
     problem = None
@@ -332,7 +332,7 @@ def _fitted(provider, Q, P, said, earlier, record, log):
         try:
             answer, ops = ask(provider, content(Q, said, earlier, problem), record)
             log("Fitting its %d operations to the scan…" % len(ops["operations"]))
-            r = OP.model(ops, P, log=None, keep_built=True)
+            r = OP.model(ops, P, log=None, keep_built=True, mesh=mesh)
         except ValueError as exc:
             if attempt == REPAIRS:
                 raise ValueError(exc.args[0]) from exc
@@ -352,9 +352,10 @@ def score(r):
     return r["grade"]["within2"] - 0.01 * min(len(c["unexplained"]) + len(c["unsupported"]), 20)
 
 
-def write(P, said=None, provider=None, record=None, log=lambda m: None, rounds=ROUNDS):
+def write(P, said=None, provider=None, record=None, log=lambda m: None, rounds=ROUNDS, mesh=None):
     """A scan's points P (board frame) -> the result of operations.model for the list the model wrote, with "answer"
-    ({"seen", "left_out", "questions"}) and "rounds". `said`: the user's notes and words, as text."""
+    ({"seen", "left_out", "questions"}) and "rounds". `said`: the user's notes and words, as text. mesh: the scan's closed
+    mesh (V, F) in the board frame, when it has one (operations.model)."""
     from scandalous.cad import operations as OP
     provider = _provider(provider)
     R, o = OP.part_frame(P)
@@ -362,7 +363,7 @@ def write(P, said=None, provider=None, record=None, log=lambda m: None, rounds=R
     best, r = None, None
     for n in range(rounds):
         log("Looking at the scan and writing its operations…" if n == 0 else "Showing it what the check found…")
-        r = _fitted(provider, Q, P, said, r, record, log)
+        r = _fitted(provider, Q, P, said, r, record, log, mesh)
         if best is None or score(r) > score(best):
             best = r
         if not r["check"]["unexplained"] and not r["check"]["unsupported"] and not r["skipped"]:
@@ -370,7 +371,7 @@ def write(P, said=None, provider=None, record=None, log=lambda m: None, rounds=R
     return dict(best, rounds=n + 1)
 
 
-def revise(ops, P, said, summary="", provider=None, record=None, log=lambda m: None):
+def revise(ops, P, said, summary="", provider=None, record=None, log=lambda m: None, mesh=None):
     """The user says what to change in a model made from a list; the model rewrites the list and it is fitted again.
     The user's word stands: the new result is returned even when it matches the scan less well. `ops`: the list as
     it was fitted; `summary`: what fitting and checking it gave, when that is known."""
@@ -380,10 +381,11 @@ def revise(ops, P, said, summary="", provider=None, record=None, log=lambda m: N
     R, o = OP.part_frame(P)
     Q = ((np.asarray(P, float) - o) @ R)[np.asarray(P)[:, 2] > OP.ABOVE]
     ops = normalise(ops)
-    earlier = {"list": ops, "built": distance.resolve(ops, values(ops), Q), "summary": summary or "(not fitted here)",
+    part_mesh = None if mesh is None else ((np.asarray(mesh[0], float) - o) @ R, np.asarray(mesh[1]))
+    earlier = {"list": ops, "built": distance.resolve(ops, values(ops), Q, part_mesh), "summary": summary or "(not fitted here)",
                "words": True}
     log("Rewriting the operations with what you said…")
-    return dict(_fitted(provider, Q, P, said, earlier, record, log), rounds=1)
+    return dict(_fitted(provider, Q, P, said, earlier, record, log, mesh), rounds=1)
 
 
 def answered(ops, notes, to_part):

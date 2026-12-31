@@ -78,9 +78,15 @@ def traced(ops):
     return any("traced" in op["outline"] or "traced" in op.get("within", {}) for op in ops["operations"])
 
 
-def resolve(ops, known, Q):
-    """A copy of the list with every traced outline read from the scan's points Q (part frame), each seen in its
-    operation's frame as the numbers stand. A list with none comes back as it is."""
+LEVELS = 25             # cuts through the mesh that a traced outline is taken from
+
+
+def resolve(ops, known, Q, mesh=None):
+    """A copy of the list with every traced outline read from the scan (part frame), each seen in its operation's
+    frame as the numbers stand. A list with none comes back as it is. The scan's points Q say where to look (the
+    outline's limits); with the scan's closed mesh (V, F) the outline is the mesh cut there, which has an inside
+    even where a face was not scanned or runs into the rest of the part; without it, or where the mesh is open,
+    the outline is the one the points themselves make."""
     if not traced(ops):
         return ops
     out = copy.deepcopy(ops)
@@ -96,5 +102,13 @@ def resolve(ops, known, Q):
             fr = frame(op, known)
             L = Q[keep] if fr is None else (Q[keep] - fr[0]) @ fr[1]
             iu, iv, _ = PLANES[op["plane"]] if key == "outline" else PLANES["xy"]
-            op[key] = {"points": O.trace(L[:, iu], L[:, iv], into=into)}
+            pts = None
+            if mesh is not None and len(L) >= 50:
+                V = np.asarray(mesh[0], float)
+                V = V if fr is None else (V - fr[0]) @ fr[1]
+                iw = 3 - iu - iv
+                box = (L[:, [iu, iv]].min(0), L[:, [iu, iv]].max(0))
+                levels = np.percentile(L[:, iw], np.linspace(0.5, 99.5, LEVELS))
+                pts = O.section(V[:, [iu, iv, iw]], np.asarray(mesh[1]), levels, box, into=into)
+            op[key] = {"points": pts or O.trace(L[:, iu], L[:, iv], into=into)}
     return out

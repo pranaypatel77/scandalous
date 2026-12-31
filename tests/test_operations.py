@@ -150,6 +150,28 @@ def test_a_free_outline_is_traced_from_the_scan_and_pushed_through():
     assert abs(r["solid"].Volume() - part.val().Volume()) < 0.04 * part.val().Volume()
 
 
+def test_a_traced_outline_is_solid_where_a_side_was_not_scanned_when_the_scan_has_its_mesh():
+    """The scan's points only make an outline where they go all the way round. A block with a side the scanner did
+    not reach is a shell by its points; by the scan's closed mesh it is the block."""
+    from scandalous.cad import describe as D
+    part = cq.Workplane("XY").polyline([(-12, -8), (12, -8), (12, 8), (-4, 8), (-12, 0)]).close().extrude(10)
+    P, posed = cloud(part, spacing=0.25)
+    c, s_ = np.cos(np.radians(20.0)), np.sin(np.radians(20.0))                 # the part's own x, y (cloud turns it 20)
+    x, y = (P[:, 0] - 30) * c + (P[:, 1] + 12) * s_, -(P[:, 0] - 30) * s_ + (P[:, 1] + 12) * c
+    seen = P[(y > -7.5) & (x < 11.5)]                                          # two of its sides not scanned
+    ops = {"part": "block", "numbers": {"T": 9.5},
+           "operations": [{"name": "block", "do": "add", "plane": "xy", "outline": {"traced": {"z": [3, "T - 3"]}},
+                           "from": 0, "to": "T"}]}
+    whole = part.val().Volume()
+    r = OP.model(ops, seen, mesh=D.mesh(posed))
+    assert abs(r["solid"].Volume() - whole) < 0.08 * whole                    # (it ends where the points seen end)
+    try:                                                                       # by the points alone: a shell, or nothing
+        shell = OP.model(ops, seen)["solid"].Volume()
+    except ValueError:
+        shell = 0.0
+    assert shell < 0.6 * whole
+
+
 def test_a_traced_outline_is_carried_into_what_it_stands_on_and_its_arch_stays_open():
     from scandalous.cad.operations import outlines as O
     rng = np.random.default_rng(0)

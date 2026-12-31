@@ -40,11 +40,11 @@ def _least(ops, known, X, names, scale=SCALE):
     return values(ops, r.x, names), int(r.nfev)
 
 
-def fit(ops, Q, points=POINTS, seed=0, log=None):
+def fit(ops, Q, points=POINTS, seed=0, log=None, mesh=None):
     """An operation list against a scan's points Q (N, 3, part frame) -> {"list": the list with its fitted numbers,
     "built": the same with every traced outline read from the scan (what the distance and the solid are taken from),
     "evaluations", "seconds"}. A list with traced outlines is fitted twice: its outlines are read again in the frame
-    the first fit found."""
+    the first fit found. mesh: the scan's closed mesh (V, F) in the part frame, when there is one (distance.resolve)."""
     t0 = time.time()
     ops = normalise(ops)
     Q = np.asarray(Q, float)
@@ -52,7 +52,7 @@ def fit(ops, Q, points=POINTS, seed=0, log=None):
     known, names, evals = values(ops), free(ops), 0
     rounds = 2 if D.traced(ops) else 1
     for k in range(rounds):
-        built = D.resolve(ops, known, Q)
+        built = D.resolve(ops, known, Q, mesh)
         known, n = _least(built, known, X, names)
         evals += n
         if log:
