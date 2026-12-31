@@ -177,7 +177,10 @@ def test_the_modeller_has_the_list_written_once_then_fits_the_saved_one_and_rewr
     Pb, frame, _ = D.model_frame(scan)
     R, o = OP.part_frame(Pb)
     post = tuple(float(v) for v in D.from_board(np.array([10.0, 0.0, 11.0]) @ R.T + o, frame))   # the post's top, in the scan's frame
+    frames, real = [], OP.part_frame                        # the part's frame is half a minute on a large scan:
+    monkeypatch.setattr(OP, "part_frame", lambda P: frames.append(1) or real(P))    # worked out once for each model
     r = m.model(scan, notes=[N.Note(7, "a post", at=post)]).as_dict()
+    assert len(frames) == 1
     assert len(p.sent) == 1 and "Note 7, pinned at x 10, y 0, z 11: a post" in text_of(p.sent[0]).replace("-0", "0")
     assert r["match"]["within2"] > 0.97 and r["revisable"] and r["notes_used"] == [7]
     assert r["questions"][0][0] == "Is the post threaded?" and len(r["questions"][0][1]) == 3
@@ -186,9 +189,11 @@ def test_the_modeller_has_the_list_written_once_then_fits_the_saved_one_and_rewr
     json.dumps(r["report"])
     again = m.model(scan, notes=[N.Note(7, "a post", at=post, used=True)]).as_dict()
     assert len(p.sent) == 1 and again["notes_used"] == [7] and again["match"]["within2"] > 0.97      # no call: the saved list
+    assert len(frames) == 2
     new = m.model(scan, notes=[N.Note(7, "a post", at=post, used=True), N.Note(2, "make it a box")],
                   previous=again).as_dict()
     assert len(p.sent) == 2 and "Note 2, about the whole part: make it a box" in text_of(p.sent[1])
+    assert len(frames) == 3
     assert "Note 7" not in text_of(p.sent[1]).split("The user's notes:")[1].split("Your earlier list")[0]   # already answered
     assert "The user has seen this model and says what to change" in text_of(p.sent[1])
     assert sorted(new["notes_used"]) == [2, 7] and OP.load(str(tmp_path / "box_operations.json"))["notes"] == [2]
