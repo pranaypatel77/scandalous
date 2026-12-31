@@ -171,7 +171,7 @@ def test_model_sends_the_notes_with_their_places_and_marks_those_the_agent_used(
 
     class Fake:
         def __init__(self, scan, base, previous=None, words=None, notes=()):
-            self.previous, self.notes = previous, list(notes)
+            self.previous, self.words, self.notes = previous, words, list(notes)
             self.log = self.done = self.progress = self.finished = mock.Mock()
             made.append(self)
 
@@ -199,6 +199,15 @@ def test_model_sends_the_notes_with_their_places_and_marks_those_the_agent_used(
     swap(monkeypatch, "CadModelWorker", Fake)
     win.make_cad_model()                                                       # nothing new to say: the model is made afresh
     assert made[-1].previous is None
+    win.open_note(n.id); win.remove_note()                                     # a note the model was made with is
+    assert "Press Update model to take it out" in win.agent.text()             # removed: that is a change to the model
+    win.update_cad_model()
+    assert made[-1].previous is win._cad_result and n not in made[-1].notes
+    assert 'removed note %d ("a countersunk hole")' % n.id in made[-1].words
+    win.on_cad_model(r, msg)                                                   # once a model has been made without it
+    count = len(made)
+    win.update_cad_model()
+    assert len(made) == count                                                  # there is nothing left to say
 
 
 def test_the_view_gives_its_matrix_so_a_click_can_be_placed(win, hxmod):

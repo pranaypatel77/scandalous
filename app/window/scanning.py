@@ -249,7 +249,7 @@ class Scanning:
         self.clear_series()
         self.clear_cloud()
         self._shown = None
-        self.notes = []
+        self.notes, self._withdrawn = [], []
         self.show_notes()
         self._cad_scan = self._cad_base = self._cad_result = None
         self.file_path = None

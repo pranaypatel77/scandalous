@@ -285,6 +285,12 @@ class Notes:
         n, self._open_note = self._open_note, None
         self.note_card.setVisible(False)
         self.notes = [m for m in self.notes if m is not n]
+        if n is not None and n.used and n.said() and self._cad_result is not None:
+            # The model was made with this note. Taking the note away is a change to the model like any other:
+            # the next Update (or Model) tells the modeller it no longer holds.
+            self._withdrawn.append('The user has removed note %d ("%s"): it no longer holds. Take out what was done '
+                                   'for it and model that place from the scan alone.' % (n.id, n.said()))
+            self.say("Note %d is removed. Press Update model to take it out of the model." % n.id)
         self.show_notes()
         self.show_paint()
 

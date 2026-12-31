@@ -97,6 +97,7 @@ class Model:
         self._notes_session = self.session
         if not again:
             self.notes = []
+            self._withdrawn = []
         if base and os.path.exists(base + "_notes.json"):             # notes are kept beside the scan
             try:
                 self.notes = N.load(base + "_notes.json")
@@ -123,7 +124,8 @@ class Model:
         scan, mesh = self._cad_scan, self.results.get("mesh")
         if mesh is not None and scan is not None and "V" not in scan:       # the contract: V, F when it is meshed
             scan = dict(scan, V=mesh["V"], F=mesh["F"])
-        self._cad_model_worker = CadModelWorker(scan, self._cad_base, previous, notes=self.notes)
+        words = "\n".join(self._withdrawn) or None if previous is not None else None   # notes taken away since it was made
+        self._cad_model_worker = CadModelWorker(scan, self._cad_base, previous, words=words, notes=self.notes)
         self._cad_model_worker.log.connect(self.say)
         self._cad_model_worker.done.connect(self.on_cad_model)
         self.watch(self._cad_model_worker)
@@ -133,7 +135,7 @@ class Model:
         if self._cad_scan is None:
             self.statusBar().showMessage("Scan and mesh something first", 5000); return
         # with a model on show and notes it has not seen, the notes are applied to it; otherwise it is made afresh
-        self._start_cad_model(self._cad_result if any(n.open() for n in self.notes) else None)
+        self._start_cad_model(self._cad_result if any(n.open() for n in self.notes) or self._withdrawn else None)
 
     def update_cad_model(self):
         """The card's button: what is typed there becomes a note about the whole part, and every note the agent has
@@ -145,7 +147,7 @@ class Model:
             self.notes.append(N.Note(N.next_id(self.notes), words))
             self.cad_box.clear()
             self.show_notes()
-        if not any(n.open() for n in self.notes):
+        if not any(n.open() for n in self.notes) and not self._withdrawn:
             self.statusBar().showMessage("Type a note about the part, or pin one on the model, first", 5000); return
         self._start_cad_model(self._cad_result)
 
@@ -155,6 +157,7 @@ class Model:
         if result is None:
             return
         self._cad_result = result
+        self._withdrawn = []                                      # the model has been told
         self.keep_cad_in_file(result)
         self.take_answers(result)
         self.cad_box.clear()
