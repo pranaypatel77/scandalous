@@ -43,15 +43,18 @@ def to_board(shape, R, o):
     return shape.translate(cq.Vector(*o))
 
 
-def model(ops, P, log=None, keep_built=False):
+def model(ops, P, log=None, keep_built=False, mesh=None):
     """An operation list and a scan's points P (board frame) -> dict: "solid" (board frame), "list" (with its fitted
-    numbers), "check", "grade" (the same grade every modeller is read by), "skipped", "summary", "seconds"."""
+    numbers), "check", "grade" (the same grade every modeller is read by), "skipped", "summary", "seconds".
+    mesh: the scan's closed mesh (V, F) in the board frame, when it has one: traced outlines are cut from it."""
     from scandalous.cad import describe as D
     t0 = time.time()
     R, o = part_frame(P)
     Q = (np.asarray(P, float) - o) @ R
     Q = Q[np.asarray(P)[:, 2] > ABOVE]
-    f = fit(ops, Q, log=log)
+    if mesh is not None:
+        mesh = ((np.asarray(mesh[0], float) - o) @ R, np.asarray(mesh[1]))
+    f = fit(ops, Q, log=log, mesh=mesh)
     shape, skipped = solid.of_part(f["built"], values(f["built"]))
     if log:
         log("checking the part against the scan, both ways")

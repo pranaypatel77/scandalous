@@ -30,6 +30,9 @@ class OperationsModeller(Modeller):
         P, frame, _ = D.model_frame(scan)
         R, o = OP.part_frame(P)
         c, B = frame
+        mesh = None                                                # the scan's mesh in the board frame, as P is
+        if scan.get("V") is not None and scan.get("F") is not None and len(scan["V"]):
+            mesh = ((np.asarray(scan["V"], float) - c) @ B, np.asarray(scan["F"]))
         to_part = lambda X: ((np.asarray(X, float) - c) @ B - o) @ R                    # the scan's frame -> the list's
         notes = list(notes)
         earlier = (previous.get("report") or {}).get("operations") if previous else None
@@ -40,13 +43,13 @@ class OperationsModeller(Modeller):
             return "\n".join(p for p in (words, author.note_lines(which, to_part)) if p) or None
 
         if have is None:
-            r = author.write(P, said(notes), record=record, log=log)
+            r = author.write(P, said(notes), record=record, log=log, mesh=mesh)
         elif words or any(n.open() for n in notes):
             measured = "\n".join((previous.get("report") or {}).get("measured", [])) if previous else ""
-            r = author.revise(have, P, said([n for n in notes if n.open()]), measured, record=record, log=log)
+            r = author.revise(have, P, said([n for n in notes if n.open()]), measured, record=record, log=log, mesh=mesh)
         else:
             log("Fitting the saved operation list to the scan…")
-            r = dict(OP.model(saved, P, log=log), answer={"questions": []})
+            r = dict(OP.model(saved, P, log=log, mesh=mesh), answer={"questions": []})
         if path and "rounds" in r:                                 # the AI wrote or rewrote it: keep it beside the scan
             OP.dump(r["list"], path)
 
