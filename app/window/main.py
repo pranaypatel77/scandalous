@@ -314,6 +314,7 @@ class Main(Fit, Scanning, Thumbs, Notes, Cloud, Model, Files, Series, Components
         self.cad_card.setVisible(False)
         # notes pinned on the model: a balloon on a thin line to a dot on the surface; one card open at a time
         self.notes, self.balloons, self._shown, self._open_note, self._last_hover = [], {}, None, None, 0.0
+        self._withdrawn = []            # what the next model is told about notes removed since the last one
         self._notes_session = None
         self.leaders = Leaders(self.bench)
         self.axis_mark = AxisMark(self.bench, self.view3d)     # x, y, z in the corner, not drawn at the origin

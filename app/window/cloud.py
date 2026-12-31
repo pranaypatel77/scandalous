@@ -337,7 +337,7 @@ class Cloud:
         self._shown = None
         self._kept_laps = []
         self.close_note(); self.brush(False)
-        self.notes = []; self.show_notes()
+        self.notes, self._withdrawn = [], []; self.show_notes()
         if self.source is None or self.source.session is None:
             self.session, self.board_xf = None, None        # next handheld start begins a new scan
         if self.mesh_item is not None:
