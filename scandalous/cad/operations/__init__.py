@@ -43,13 +43,14 @@ def to_board(shape, R, o):
     return shape.translate(cq.Vector(*o))
 
 
-def model(ops, P, log=None, keep_built=False, mesh=None):
+def model(ops, P, log=None, keep_built=False, mesh=None, frame=None):
     """An operation list and a scan's points P (board frame) -> dict: "solid" (board frame), "list" (with its fitted
     numbers), "check", "grade" (the same grade every modeller is read by), "skipped", "summary", "seconds".
-    mesh: the scan's closed mesh (V, F) in the board frame, when it has one: traced outlines are cut from it."""
+    mesh: the scan's closed mesh (V, F) in the board frame, when it has one: traced outlines are cut from it.
+    frame: part_frame(P) when the caller has it already (it is half a minute on a scan of millions of points)."""
     from scandalous.cad import describe as D
     t0 = time.time()
-    R, o = part_frame(P)
+    R, o = frame if frame is not None else part_frame(P)
     Q = (np.asarray(P, float) - o) @ R
     Q = Q[np.asarray(P)[:, 2] > ABOVE]
     if mesh is not None:
