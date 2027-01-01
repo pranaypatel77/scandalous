@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The worker that runs the chosen modeller, and the report shown for its result."""
 import os
+import time
 
 from PySide6 import QtCore
 
@@ -36,7 +37,7 @@ class CadModelWorker(Job):
         text, pictures = N.brief(self.notes, body, cands, frame, everything=self.previous is None)
         return "\n".join(p for p in (self.words, text) if p) or None, pictures
 
-    def keep_log(self, record, error=None):
+    def keep_log(self, record, error=None, seconds=None):
         """Everything of this run goes in a folder beside the scan, BASE_model_log/<time>/: each picture and the text
         sent to Claude, each answer, what measuring it gave, and what went wrong. It is how a poor model is looked
         into afterwards."""
@@ -46,7 +47,8 @@ class CadModelWorker(Job):
             folder = os.path.join(self.base + "_model_log", time.strftime("%Y%m%d_%H%M%S"))
             files = A.log_files(record, {"scan": os.path.basename(self.base), "when": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                                          "kind": "first model" if self.previous is None else "update with notes",
-                                         "words": self.words, "notes": [n.text for n in self.notes], "error": error})
+                                         "words": self.words, "notes": [n.text for n in self.notes], "error": error,
+                                         "seconds": seconds})
             for name, data in files.items():
                 os.makedirs(os.path.dirname(os.path.join(folder, name)), exist_ok=True)
                 with open(os.path.join(folder, name), "wb") as f:
@@ -58,12 +60,15 @@ class CadModelWorker(Job):
     def run(self):
         import traceback
         record, self.log_dir = [], None
+        t0 = time.time()
         try:
             self.step("model")
             result = self.modeller.model(
                 dict(self.scan, base=self.base), notes=self.notes, previous=self.previous, words=self.words,
                 log=self.tell, record=record,
             )
+            took = {"model": round(time.time() - t0, 1)}
+            took.update({"model: " + k: v for k, v in ((result.report or {}).get("seconds") or {}).items()})
             self.step("save")
             r = result.as_dict()
             # The description modeller writes its STEP and description.json beside the scan; the model log keeps
@@ -80,7 +85,8 @@ class CadModelWorker(Job):
                 solid = r["solid"].val() if hasattr(r["solid"], "val") else r["solid"]    # a cadquery workplane
                 write_cad_artifacts(self.base, getattr(solid, "wrapped", solid), r.get("report"), r["V"], r["F"],
                                     step_suffix="_cad.step", write_stl=False)
-            self.keep_log(record)
+            took["save"] = round(time.time() - t0 - took["model"], 1)
+            self.keep_log(record, seconds=took)
             self.done.emit(r, f"CAD model saved to {self.base}_cad.step" if r.get("solid") is not None
                            else "CAD model made (it has no solid to save)")
         except Cancelled:

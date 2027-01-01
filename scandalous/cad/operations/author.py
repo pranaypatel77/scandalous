@@ -11,6 +11,7 @@ to it once, drawn over the scan, and the better of the two lists is kept.
 The model is asked through scandalous.interfaces.provider, so nothing here knows a vendor. What it answers is checked
 before it is used: a list that cannot be read or built goes back to it once with the reason."""
 import json
+import time
 
 import numpy as np
 
@@ -289,7 +290,11 @@ def ask(provider, blocks, record=None):
         record.append(entry)
     try:
         try:
-            ans = provider.answer(blocks, schema=SCHEMA, system=GUIDE)
+            t0 = time.time()
+            try:
+                ans = provider.answer(blocks, schema=SCHEMA, system=GUIDE)
+            finally:
+                entry["seconds"] = round(time.time() - t0, 1)      # the wait for the model, whatever came of it
         except RuntimeError as exc:
             raise RuntimeError("%s: %s" % (provider.name, exc)) from exc
         entry.update(request_id=ans.request_id, stop_reason=ans.stop_reason, served_by=ans.served_by, usage=ans.usage,
@@ -340,7 +345,7 @@ def _fitted(provider, Q, P, said, earlier, record, log, mesh=None, frame=None):
             log("Its list could not be used (%s); asking again…" % exc.args[0])
             continue
         if record:
-            record[-1].update(measured=r["summary"], grade={k: float(v) for k, v in r["grade"].items() if np.isscalar(v)})
+            record[-1].update(fit_seconds=r["seconds"], measured=r["summary"], grade={k: float(v) for k, v in r["grade"].items() if np.isscalar(v)})
         r["list"].update(seen=answer["seen"], left_out=list(answer["left_out"]), written_by=provider.name)
         return dict(r, answer={k: answer[k] for k in ("seen", "left_out", "questions")})
 

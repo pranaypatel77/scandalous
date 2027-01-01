@@ -206,6 +206,39 @@ def test_a_traced_outline_runs_through_the_middle_of_the_scans_scatter_not_round
     assert abs(np.median(off(O.trace(u, v)))) < 0.15                            # and a clean scan is traced as before
 
 
+def test_the_fit_works_an_operation_out_again_only_when_one_of_its_numbers_moved():
+    import importlib
+    from scandalous.cad.operations import distance
+    fit = importlib.import_module("scandalous.cad.operations.fit")
+    ops = OP.normalise({"part": "p", "numbers": {"W": 40.0, "T": 8.0, "d": 6.0, "hx": 5.0},
+                        "operations": [{"name": "plate", "do": "add", "plane": "xy", "outline": {"rectangle": [0, 0, "W", 20, 0]}, "from": 0, "to": "T"},
+                                       {"name": "hole", "do": "cut", "plane": "xy", "outline": {"circle": ["hx", 0, "d"]}, "from": -1, "to": "T + 1"}]})
+    X = np.random.default_rng(0).uniform(-25, 25, (2000, 3))
+    part, calls, real = fit._Distance(ops, X), [], distance.of_operation
+    known = OP.values(ops)
+    try:
+        distance.of_operation = lambda op, k, X: calls.append(op["name"]) or real(op, k, X)
+        assert np.array_equal(part(known), distance.of_part(ops, known, X)) and calls.count("plate") == 2
+        calls.clear()
+        nudged = dict(known, d=6.5)                                            # only the hole has d in it
+        assert np.array_equal(part(nudged), distance.of_part(ops, nudged, X))
+        assert calls.count("plate") == 1 and calls.count("hole") == 2          # (of_part's own, and the hole's once)
+        calls.clear()
+        part(known)                                                            # back where it stood: nothing is worked out
+        assert calls == []
+    finally:
+        distance.of_operation = real
+
+
+def test_a_lists_frame_is_kept_in_it_and_taken_back_for_the_same_points_only():
+    P = np.random.default_rng(0).uniform(0, 30, (500, 3))
+    R = np.array([[0.0, -1, 0], [1, 0, 0], [0, 0, 1]])
+    ops = OP.keep_frame({"operations": []}, P, (R, np.array([1.0, 2, 3])))
+    got = OP.kept_frame(json.loads(json.dumps(ops)), P)
+    assert np.allclose(got[0], R) and np.allclose(got[1], [1, 2, 3])
+    assert OP.kept_frame(ops, P[:-1]) is None and OP.kept_frame({"operations": []}, P) is None
+
+
 def test_numbers_are_shared_and_related_and_nothing_else_is_run():
     known = {"post_h": 15.0, "T": 3.0}
     assert OP.number("T + post_h / 2", known) == 10.5 and OP.number(4, known) == 4.0

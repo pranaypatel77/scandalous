@@ -11,6 +11,8 @@ It finds the nearest good answer, not the best one anywhere: starting numbers a 
 several millimetres off can settle on a wrong answer (which the check then reports). So the list's starting numbers
 should be measured ones, not guesses."""
 import copy
+import json
+import re
 import time
 
 import numpy as np
@@ -26,6 +28,33 @@ TRUST = 6.0             # mm or degrees: a number is not moved further than this
                         # holds a face that has left the part, so without it a lost number runs off)
 
 
+KEPT = 8                # distances kept for each operation: where the fit stands, and the last few nudges
+
+
+class _Distance:
+    """distance.of_part for one list and one set of points, asked again and again with one number nudged: an
+    operation none of whose numbers moved is not worked out again. The same arithmetic, so the same answer."""
+
+    def __init__(self, ops, X):
+        self.ops, self.X = ops, X
+        self.uses = [[k for k in ops["numbers"] if re.search(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(k), text)]
+                     for text in (json.dumps(op) for op in ops["operations"])]
+        self.kept = [{} for _ in ops["operations"]]
+
+    def __call__(self, known):
+        d = None
+        for op, uses, kept in zip(self.ops["operations"], self.uses, self.kept):
+            key = tuple(known[k] for k in uses)
+            di = kept.pop(key, None)
+            if di is None:
+                di = D.of_operation(op, known, self.X)
+                if len(kept) >= KEPT:
+                    kept.pop(next(iter(kept)))                                # the one asked for longest ago
+            kept[key] = di
+            d = di if d is None else (np.minimum(d, di) if op["do"] == "add" else np.maximum(d, -di))
+        return d
+
+
 def _least(ops, known, X, names, scale=SCALE):
     from scipy.optimize import least_squares
     if not names:
@@ -35,7 +64,8 @@ def _least(ops, known, X, names, scale=SCALE):
     lo = np.maximum([ops["numbers"][k].get("least", -np.inf) for k in names], start - TRUST)
     hi = np.minimum([ops["numbers"][k].get("most", np.inf) for k in names], start + TRUST)
     x0 = np.clip(x0, lo + 1e-6, hi - 1e-6)
-    r = least_squares(lambda x: D.of_part(ops, values(ops, x, names), X), x0, bounds=(lo, hi), loss="soft_l1",
+    part = _Distance(ops, X)
+    r = least_squares(lambda x: part(values(ops, x, names)), x0, bounds=(lo, hi), loss="soft_l1",
                       f_scale=scale, diff_step=STEP, x_scale="jac", max_nfev=EVALS)
     return values(ops, r.x, names), int(r.nfev)
 

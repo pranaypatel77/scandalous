@@ -19,7 +19,7 @@ from scandalous.cad.operations.oplist import dump, free, load, normalise, number
 from scandalous.cad.operations.words import panel
 
 __all__ = ["author", "views", "check", "distance", "solid", "fit", "dump", "free", "load", "normalise", "number", "values",
-           "part_frame", "to_board", "model", "summary", "panel", "ABOVE"]
+           "part_frame", "kept_frame", "keep_frame", "to_board", "model", "summary", "panel", "ABOVE"]
 
 ABOVE = 1.5             # mm above the board below which points are the board, not the part (as the grade has it)
 
@@ -30,6 +30,34 @@ def part_frame(P):
     from scandalous.cad import describe as D
     body = D.fit_body(P)
     return body.R, body.c - body.R[:, 2] * body.size[2] / 2
+
+
+def _mark(P):
+    """What tells one scan's points from another's, for knowing a kept frame is still this scan's."""
+    P = np.asarray(P)
+    return [int(len(P))] + [round(float(v), 2) for v in np.r_[P.min(0), P.max(0)]]
+
+
+def kept_frame(ops, P):
+    """The frame a list was written in, as it was kept in the list ("part_frame") -> (R, o), or None when the list
+    has none or it was kept for other points (the scan was cleaned or posed again since)."""
+    k = (ops or {}).get("part_frame")
+    if not isinstance(k, dict) or k.get("of") != _mark(P):
+        return None
+    try:
+        R, o = np.array(k["axes"], float).T, np.array(k["origin"], float)
+    except (KeyError, TypeError, ValueError):
+        return None
+    return (R, o) if R.shape == (3, 3) and o.shape == (3,) else None
+
+
+def keep_frame(ops, P, frame):
+    """Write the frame into the list: a list is only right in the frame it was written in, and working the frame
+    out again is the slowest step of a fit (and on a part as wide as it is long it can come out turned)."""
+    R, o = frame
+    ops["part_frame"] = {"axes": [[round(float(v), 9) for v in a] for a in np.asarray(R).T],
+                         "origin": [round(float(v), 6) for v in o], "of": _mark(P)}
+    return ops
 
 
 def to_board(shape, R, o):
