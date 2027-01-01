@@ -95,7 +95,8 @@ def replay_operations(path):
         P, (c, B), _ = D.model_frame(scan)
         if doc.get("mesh") is not None:                                       # in the board frame, as the app gives it
             mesh = ((np.asarray(doc["mesh"][0], float) - c) @ B, np.asarray(doc["mesh"][1]))
-        r = OP.model(OP.load(base + "_operations.json"), P, mesh=mesh)
+        ops = OP.load(base + "_operations.json")
+        r = OP.model(ops, P, mesh=mesh, frame=OP.kept_frame(ops, P))          # in the frame kept in it, as the app fits it
         g, c = r["grade"], r["check"]
         return {"within": round(g["within"], 4), "within2": round(g["within2"], 4), "median": round(g["median"], 4),
                 "far": round(g["far"], 4), "points": int(g["points"]),

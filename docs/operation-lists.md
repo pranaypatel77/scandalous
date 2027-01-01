@@ -30,6 +30,10 @@ second table, next to the description modeller's row for the same scan.
 
 Millimetres and degrees. x and y run along the part's sides from the middle of its body, z is up from its underside.
 
+The frame is kept in the list file as `part_frame` (its axes and origin in the board frame, and a mark of the points it was
+found from). A list is only right in the frame it was written in, so a later fit takes the frame from the list and does
+not work it out again; it is worked out afresh only when the scan's points have changed.
+
 ## Numbers
 
 ```json

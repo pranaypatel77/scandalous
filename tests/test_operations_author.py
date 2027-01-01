@@ -189,11 +189,12 @@ def test_the_modeller_has_the_list_written_once_then_fits_the_saved_one_and_rewr
     json.dumps(r["report"])
     again = m.model(scan, notes=[N.Note(7, "a post", at=post, used=True)]).as_dict()
     assert len(p.sent) == 1 and again["notes_used"] == [7] and again["match"]["within2"] > 0.97      # no call: the saved list
-    assert len(frames) == 2
+    assert len(frames) == 1 and "part_frame" in saved       # its frame was kept in the list: not worked out again
+    assert set(again["report"]["seconds"]) == {"frame", "model"}
     new = m.model(scan, notes=[N.Note(7, "a post", at=post, used=True), N.Note(2, "make it a box")],
                   previous=again).as_dict()
     assert len(p.sent) == 2 and "Note 2, about the whole part: make it a box" in text_of(p.sent[1])
-    assert len(frames) == 3
+    assert len(frames) == 1
     assert "Note 7" not in text_of(p.sent[1]).split("The user's notes:")[1].split("Your earlier list")[0]   # already answered
     assert "The user has seen this model and says what to change" in text_of(p.sent[1])
     assert sorted(new["notes_used"]) == [2, 7] and OP.load(str(tmp_path / "box_operations.json"))["notes"] == [2]

@@ -427,7 +427,8 @@ def log_files(record, info=None):
         if e.get("description") is not None:
             out[d + "description.json"] = json.dumps(e["description"], indent=1).encode()
         out[d + "candidates.json"] = json.dumps(e["candidates"], indent=1).encode()
-        calls.append({k: e.get(k) for k in ("provider", "model", "served_by", "request_id", "stop_reason", "usage", "error", "grade")}
+        calls.append({k: e.get(k) for k in ("provider", "model", "served_by", "request_id", "stop_reason", "usage", "error", "grade",
+                                               "seconds", "fit_seconds")}
                      | {"pictures": k, "questions": len((e.get("description") or {}).get("questions", []))})
     out["session.json"] = json.dumps(dict(info or {}, calls=calls), indent=1, default=str).encode()
     return out
